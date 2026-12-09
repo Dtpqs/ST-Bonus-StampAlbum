@@ -1,0 +1,180 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Noto+Serif+SC:wght@400;600;700&display=swap');
+
+/* ============================================================================
+   特典集邮册 · 独立三套高审美实物风设计体系
+   1. royal-post     皇家邮政 · 烫金羊皮典藏邮册
+   2. star-journal   星砂手账 · 巴川纸活页剪贴簿
+   3. obsidian-gold  黑金典藏 · 幻彩箔片珍藏卡册
+   ============================================================================ */
+
+:host {
+  all: initial;
+  font-family: 'Noto Serif SC', 'Songti SC', 'STSong', 'PingFang SC', 'Microsoft YaHei', serif;
+  color: #2b2118;
+  box-sizing: border-box;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+.bsa-root {
+  --bsa-font-display: 'Cormorant Garamond', 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  --bsa-font-body: 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --bsa-font-serif: 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  font-family: var(--bsa-font-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ==================== 主题 1：皇家邮政 · 烫金羊皮集邮册 ==================== */
+.bsa-theme--royal-post {
+  --bsa-backdrop: rgba(10, 20, 16, 0.78);
+  --bsa-cover-bg: linear-gradient(145deg, #163329 0%, #0f251e 55%, #0c1d17 100%);
+  --bsa-cover-border: rgba(214, 179, 106, 0.52);
+  --bsa-cover-accent: #d8b56c;
+  --bsa-cover-text: #f5ebd4;
+  --bsa-cover-muted: rgba(240, 224, 190, 0.72);
+
+  --bsa-page-bg: #f6efe0;
+  --bsa-page-bg-2: #ede1c9;
+  --bsa-page-ink: #2c2017;
+  --bsa-page-muted: #786552;
+  --bsa-page-line: rgba(138, 108, 63, 0.24);
+  --bsa-accent: #9a6c2a;
+  --bsa-accent-soft: rgba(182, 134, 58, 0.14);
+  --bsa-accent-strong: #7b1e28;
+  --bsa-chip-bg: rgba(255, 250, 240, 0.78);
+  --bsa-chip-active-bg: #18372c;
+  --bsa-chip-active-text: #f5e6c4;
+
+  --bsa-card-bg: #fffdf8;
+  --bsa-card-shadow: 0 10px 26px rgba(45, 31, 14, 0.16), 0 2px 6px rgba(45, 31, 14, 0.1);
+  --bsa-empty-bg: rgba(164, 135, 88, 0.06);
+  --bsa-empty-border: rgba(154, 118, 68, 0.38);
+
+  --bsa-mask-bg: linear-gradient(145deg, rgba(84, 22, 31, 0.9), rgba(48, 14, 20, 0.94));
+  --bsa-mask-border: rgba(224, 187, 116, 0.56);
+  --bsa-mask-text: #f7e6c4;
+}
+
+/* ==================== 主题 2：星砂手账 · 月雾星穹水彩活页簿（冷调清透，与皇家邮政彻底拉开色系） ==================== */
+.bsa-theme--star-journal {
+  --bsa-backdrop: rgba(20, 25, 44, 0.72);
+  --bsa-cover-bg: linear-gradient(145deg, #273252 0%, #364168 52%, #242c49 100%);
+  --bsa-cover-border: rgba(196, 208, 245, 0.36);
+  --bsa-cover-accent: #d7c7f7;
+  --bsa-cover-text: #f2f5ff;
+  --bsa-cover-muted: rgba(214, 224, 250, 0.76);
+
+  --bsa-page-bg: #f5f7fd;
+  --bsa-page-bg-2: #eaeff9;
+  --bsa-page-ink: #273049;
+  --bsa-page-muted: #6c7897;
+  --bsa-page-line: rgba(116, 134, 184, 0.24);
+  --bsa-accent: #5a6fa8;
+  --bsa-accent-soft: rgba(102, 124, 189, 0.13);
+  --bsa-accent-strong: #9f6d9e;
+  --bsa-chip-bg: rgba(255, 255, 255, 0.86);
+  --bsa-chip-active-bg: linear-gradient(135deg, #5267a3, #7a6fa8);
+  --bsa-chip-active-text: #fbfcff;
+
+  --bsa-card-bg: #ffffff;
+  --bsa-card-shadow: 0 10px 24px rgba(45, 58, 98, 0.11), 0 2px 6px rgba(45, 58, 98, 0.06);
+  --bsa-empty-bg: rgba(114, 132, 186, 0.06);
+  --bsa-empty-border: rgba(114, 132, 186, 0.38);
+
+  --bsa-mask-bg: linear-gradient(145deg, rgba(44, 54, 88, 0.9), rgba(68, 56, 94, 0.94));
+  --bsa-mask-border: rgba(215, 199, 247, 0.48);
+  --bsa-mask-text: #eef1ff;
+}
+
+/* ==================== 主题 3：黑金典藏 · 幻彩箔片珍藏卡册 ==================== */
+.bsa-theme--obsidian-gold {
+  --bsa-backdrop: rgba(4, 5, 8, 0.86);
+  --bsa-cover-bg: linear-gradient(145deg, #12141a 0%, #090a0e 65%, #15120d 100%);
+  --bsa-cover-border: rgba(224, 191, 122, 0.44);
+  --bsa-cover-accent: #e4c17a;
+  --bsa-cover-text: #f3e6ca;
+  --bsa-cover-muted: rgba(227, 208, 169, 0.62);
+
+  --bsa-page-bg: #13151b;
+  --bsa-page-bg-2: #0d0f14;
+  --bsa-page-ink: #f1e8d6;
+  --bsa-page-muted: #9b917d;
+  --bsa-page-line: rgba(228, 193, 122, 0.18);
+  --bsa-accent: #e0bb71;
+  --bsa-accent-soft: rgba(224, 187, 113, 0.14);
+  --bsa-accent-strong: #f6da99;
+  --bsa-chip-bg: rgba(28, 31, 40, 0.88);
+  --bsa-chip-active-bg: linear-gradient(135deg, #d7af61, #f3d796);
+  --bsa-chip-active-text: #16120a;
+
+  --bsa-card-bg: #1a1d25;
+  --bsa-card-shadow: 0 14px 32px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(228, 193, 122, 0.22);
+  --bsa-empty-bg: rgba(228, 193, 122, 0.04);
+  --bsa-empty-border: rgba(228, 193, 122, 0.25);
+
+  --bsa-mask-bg: linear-gradient(145deg, rgba(16, 17, 22, 0.94), rgba(29, 23, 14, 0.96));
+  --bsa-mask-border: rgba(232, 197, 125, 0.5);
+  --bsa-mask-text: #edd294;
+}
+
+/* ==================== 纸张 / 材质背景微纹理 ==================== */
+
+/* 皇家邮政：米黄无酸手工棉纸 + 中缝微光阴影 */
+.bsa-theme--royal-post .bsa-book-page {
+  background-color: var(--bsa-page-bg);
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(255, 252, 244, 0.72), transparent 55%),
+    radial-gradient(circle at 85% 85%, rgba(190, 152, 92, 0.14), transparent 50%),
+    linear-gradient(90deg, rgba(120, 88, 44, 0.07) 0%, transparent 4%, transparent 48.8%, rgba(92, 66, 30, 0.11) 50%, transparent 51.2%, transparent 96%, rgba(120, 88, 44, 0.07) 100%),
+    repeating-linear-gradient(0deg, rgba(140, 110, 62, 0.024) 0px, rgba(140, 110, 62, 0.024) 1px, transparent 1px, transparent 4px);
+}
+
+/* 星砂手账：水彩星雾晕染 + 冷调手工纤维纸纹 + 星象细弧水印（告别模板波点） */
+.bsa-theme--star-journal .bsa-book-page {
+  background-color: var(--bsa-page-bg);
+  background-image:
+    radial-gradient(ellipse 68% 48% at 14% 10%, rgba(168, 191, 245, 0.24), transparent 64%),
+    radial-gradient(ellipse 60% 44% at 88% 84%, rgba(216, 178, 224, 0.2), transparent 62%),
+    radial-gradient(ellipse 46% 36% at 78% 16%, rgba(164, 218, 226, 0.15), transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' viewBox='0 0 320 320'%3E%3Cg fill='none' stroke='%236c7da8' stroke-opacity='0.09' stroke-width='0.9'%3E%3Ccircle cx='260' cy='58' r='44' stroke-dasharray='3 5'/%3E%3Cpath d='M260 44v28M246 58h28'/%3E%3Cpath d='M42 252l4 10 10 4-10 4-4 10-4-10-10-4 10-4z'/%3E%3Cpath d='M16 142 Q 160 112 304 156' stroke-dasharray='2 6'/%3E%3C/g%3E%3C/svg%3E"),
+    repeating-linear-gradient(
+      90deg,
+      rgba(94, 112, 160, 0.022) 0px,
+      rgba(94, 112, 160, 0.022) 1px,
+      transparent 1px,
+      transparent 28px
+    );
+  background-size: 100% 100%, 100% 100%, 100% 100%, 320px 320px, 28px 100%;
+}
+
+/* 黑金典藏：曜石细纹绒布卡槽页 */
+.bsa-theme--obsidian-gold .bsa-book-page {
+  background-color: var(--bsa-page-bg);
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(228, 193, 122, 0.09), transparent 56%),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.015) 0px,
+      rgba(255, 255, 255, 0.015) 1px,
+      transparent 1px,
+      transparent 6px
+    );
+}
+
+/* 滚动条细腻化 */
+.bsa-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.bsa-scroll::-webkit-scrollbar-thumb {
+  background: var(--bsa-page-line);
+  border-radius: 999px;
+}
+.bsa-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
