@@ -27,7 +27,7 @@ export interface PosterExportOptions {
   privacyMask: boolean;
 }
 
-interface ThemePalette {
+export interface ThemePalette {
   bgTop: string;
   bgBottom: string;
   frame: string;
@@ -86,6 +86,10 @@ const PALETTES: Record<AlbumThemeId, ThemePalette> = {
     styleZh: '黑金典藏图鉴',
   },
 };
+
+export function getPosterPalette(theme: AlbumThemeId): ThemePalette {
+  return PALETTES[theme];
+}
 
 /** 导出供单测验证的标题/副标题排版纯函数 */
 export function resolvePosterHeadings(

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import BsaIcon from '@/components/BsaIcon.vue';
 import {
@@ -10,7 +10,8 @@ import {
 import { isImageRecordNsfw } from '@/core/nsfw';
 import {
   exportStampProgressPoster,
-  renderStampProgressPosterCanvas,
+  getPosterPalette,
+  resolvePosterHeadings,
   type PosterPickItem,
   type PosterSlotCount,
 } from '@/core/posterExport';
@@ -53,11 +54,7 @@ const posterPickerChar = ref<string>('all');
 const posterPickerCat = ref<string>('all');
 const posterPickerQuery = ref('');
 const posterPickedPaths = ref<string[]>([]);
-const posterPreviewUrl = ref('');
-const posterRendering = ref(false);
 const posterExporting = ref(false);
-let previewSeq = 0;
-let previewDebounce: ReturnType<typeof setTimeout> | null = null;
 
 watch(
   () => props.theme,
@@ -154,54 +151,69 @@ function clearPosterPick(): void {
   posterPickedPaths.value = [];
 }
 
-async function refreshPosterPreview(): Promise<void> {
-  const token = ++previewSeq;
-  posterRendering.value = true;
-  try {
-    const scopeChar = posterScope.value === '__global__' ? null : posterScope.value;
-    const canvas = await renderStampProgressPosterCanvas(
-      {
-        theme: posterTheme.value,
-        stats: props.stats,
-        character: scopeChar,
-        characterUnlockedSlots: posterScopeCharStats.value?.unlockedSlots,
-        characterTotalImages: posterScopeCharStats.value?.totalImages,
-        slotCount: posterSlotCount.value,
-        pickedItems: selectedPosterItems.value,
-        customTitle: posterTitle.value,
-        customSubtitle: posterSubtitle.value,
-        privacyMask: props.privacyMask,
-      },
-      0.42,
-    );
-    if (token !== previewSeq || !canvas) return;
-    posterPreviewUrl.value = canvas.toDataURL('image/jpeg', 0.86);
-  } finally {
-    if (token === previewSeq) posterRendering.value = false;
-  }
-}
+/** 0ms 实时缩略预览海报数据（纯 DOM + 复用浏览器图片缓存，不重下原图；导出时走印刷级原图 Canvas） */
+const posterPreviewData = computed(() => {
+  const scopeChar = posterScope.value === '__global__' ? null : posterScope.value;
+  const pal = getPosterPalette(posterTheme.value);
+  const { kickerLine, mainTitleLine } = resolvePosterHeadings(
+    posterTheme.value,
+    scopeChar,
+    posterTitle.value,
+    posterSubtitle.value,
+  );
+  const now = new Date();
+  const dateText = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
 
-watch(
-  [posterScope, posterTheme, posterSlotCount, posterTitle, posterSubtitle, posterPickedPaths, () => props.privacyMask],
-  () => {
-    if (previewDebounce) clearTimeout(previewDebounce);
-    previewDebounce = setTimeout(() => {
-      previewDebounce = null;
-      void refreshPosterPreview();
-    }, 220);
-  },
-  { deep: true },
-);
+  const denom = props.stats.totalPresets || 1;
+  const displayUnlocked = scopeChar
+    ? (posterScopeCharStats.value?.unlockedSlots ?? selectedPosterItems.value.length)
+    : props.stats.unlockedPresets;
+  const percent = Math.min(100, Math.round((displayUnlocked / denom) * 1000) / 10);
+  const ringCircumference = 2 * Math.PI * 16;
+  const ringDashOffset = ringCircumference - (ringCircumference * percent) / 100;
+
+  const kpis = scopeChar
+    ? [
+        { label: '已解锁款式', val: `${posterScopeCharStats.value?.unlockedSlots ?? 0} 款` },
+        { label: '收录画片', val: `${posterScopeCharStats.value?.totalImages ?? 0} 张` },
+        { label: '盲盒词库池', val: `${props.stats.totalPresets} 款` },
+        { label: '甄选展示', val: `${Math.min(posterSlotCount.value, selectedPosterItems.value.length)}/${posterSlotCount.value}` },
+      ]
+    : [
+        { label: '全图鉴解锁', val: `${props.stats.unlockedPresets}/${props.stats.totalPresets}` },
+        { label: '累计画片', val: `${props.stats.totalImages} 张` },
+        { label: '解锁角色', val: `${props.stats.characterCount} 位` },
+        { label: '点亮分类', val: `${unlockedCategoryCount.value}/${normalCategories.value.length}` },
+      ];
+
+  const cols = posterSlotCount.value === 12 ? 4 : 3;
+  const rows = posterSlotCount.value === 6 ? 2 : 3;
+  const slots: Array<PosterPickItem | null> = [];
+  for (let i = 0; i < posterSlotCount.value; i++) {
+    slots.push(selectedPosterItems.value[i] ?? null);
+  }
+
+  return {
+    pal,
+    kickerLine,
+    mainTitleLine,
+    dateText,
+    percent,
+    ringCircumference,
+    ringDashOffset,
+    scopeLabel: scopeChar ? '角色占比' : '全图鉴进度',
+    kpis,
+    cols,
+    rows,
+    slots,
+  };
+});
 
 watch(posterScope, () => {
   posterPickedPaths.value = [];
   posterPickerChar.value = 'all';
   posterPickerCat.value = 'all';
   posterPickerQuery.value = '';
-});
-
-onMounted(() => {
-  void refreshPosterPreview();
 });
 
 async function handleExportPoster(): Promise<void> {
@@ -441,13 +453,90 @@ function formatDate(ts: number): string {
       </div>
 
       <div class="bsa-studio-grid">
-        <!-- 左侧实时预览画框 -->
+        <!-- 左侧 0ms 轻量缩略实时预览画框（复用原生缓存，导出时再按超清原图合成） -->
         <div class="bsa-preview-stage">
-          <div class="bsa-preview-frame">
-            <img v-if="posterPreviewUrl" :src="posterPreviewUrl" alt="纪念海报实时预览" />
-            <div v-else class="bsa-preview-placeholder">正在生成预览…</div>
-            <span v-if="posterRendering" class="bsa-preview-loading">刷新预览中…</span>
+          <div
+            class="bsa-preview-frame bsa-poster-live"
+            :class="`is-${posterTheme}`"
+            :style="{
+              '--p-bg-top': posterPreviewData.pal.bgTop,
+              '--p-bg-bottom': posterPreviewData.pal.bgBottom,
+              '--p-frame': posterPreviewData.pal.frame,
+              '--p-paper': posterPreviewData.pal.paper,
+              '--p-ink': posterPreviewData.pal.ink,
+              '--p-muted': posterPreviewData.pal.muted,
+              '--p-accent': posterPreviewData.pal.accent,
+              '--p-track': posterPreviewData.pal.barTrack,
+              '--p-card': posterPreviewData.pal.cardBg,
+            }"
+          >
+            <div class="bsa-pl-outer-border">
+              <div class="bsa-pl-sheet">
+                <div class="bsa-pl-kicker">{{ posterPreviewData.kickerLine }}</div>
+                <div class="bsa-pl-title">{{ posterPreviewData.mainTitleLine }}</div>
+                <div class="bsa-pl-date">RECORDED ON {{ posterPreviewData.dateText }}</div>
+                <div class="bsa-pl-rule"></div>
+
+                <div class="bsa-pl-summary">
+                  <div class="bsa-pl-ring-wrap">
+                    <svg class="bsa-pl-ring" viewBox="0 0 40 40" aria-hidden="true">
+                      <circle class="bsa-pl-ring-bg" cx="20" cy="20" r="16" />
+                      <circle
+                        class="bsa-pl-ring-fg"
+                        cx="20"
+                        cy="20"
+                        r="16"
+                        :stroke-dasharray="posterPreviewData.ringCircumference"
+                        :stroke-dashoffset="posterPreviewData.ringDashOffset"
+                      />
+                    </svg>
+                    <div class="bsa-pl-ring-num">
+                      <strong>{{ posterPreviewData.percent }}%</strong>
+                      <span>{{ posterPreviewData.scopeLabel }}</span>
+                    </div>
+                  </div>
+                  <div class="bsa-pl-kpis">
+                    <div v-for="k in posterPreviewData.kpis" :key="k.label" class="bsa-pl-kpi">
+                      <span>{{ k.label }}</span>
+                      <strong>{{ k.val }}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="bsa-pl-wall-head">
+                  甄选特典邮票墙 · {{ posterPreviewData.cols }}×{{ posterPreviewData.rows }}（{{ posterSlotCount }} 幅）
+                </div>
+
+                <div
+                  class="bsa-pl-grid"
+                  :style="{ gridTemplateColumns: `repeat(${posterPreviewData.cols}, minmax(0, 1fr))` }"
+                >
+                  <div
+                    v-for="(item, idx) in posterPreviewData.slots"
+                    :key="item ? `${item.path}-${idx}` : `empty-${idx}`"
+                    class="bsa-pl-card"
+                  >
+                    <template v-if="item">
+                      <div class="bsa-pl-thumb">
+                        <img
+                          :src="toImageSrc(item.path)"
+                          :alt="item.title"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      </div>
+                      <div class="bsa-pl-cap">{{ item.title }}</div>
+                      <div class="bsa-pl-char">{{ item.character }}</div>
+                    </template>
+                    <div v-else class="bsa-pl-empty">虚位以待</div>
+                  </div>
+                </div>
+
+                <div class="bsa-pl-foot">BONUS STAMP ALBUM · {{ posterPreviewData.dateText }}</div>
+              </div>
+            </div>
           </div>
+          <p class="bsa-preview-hint">预览为轻量缩略视图 · 导出时按超清原图品质合成 PNG</p>
         </div>
 
         <!-- 右侧配置 & 拣选控制区 -->
@@ -1023,43 +1112,253 @@ function formatDate(ts: number): string {
 
 .bsa-preview-stage {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 
 .bsa-preview-frame {
   position: relative;
   width: 100%;
-  max-width: 220px;
-  min-height: 280px;
+  max-width: 244px;
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--bsa-page-line);
   background: var(--bsa-page-bg-2);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.16);
 }
 
-.bsa-preview-frame img {
+.bsa-poster-live {
+  background: linear-gradient(160deg, var(--p-bg-top), var(--p-bg-bottom));
+  padding: 6px;
+  color: var(--p-ink);
+  user-select: none;
+}
+
+.bsa-pl-outer-border {
+  border: 1px solid var(--p-frame);
+  border-radius: 6px;
+  padding: 4px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--p-frame) 35%, transparent);
+}
+
+.bsa-pl-sheet {
+  position: relative;
+  border-radius: 5px;
+  background: var(--p-paper);
+  padding: 10px 9px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bsa-poster-live.is-star-journal .bsa-pl-sheet {
+  background:
+    radial-gradient(circle at 18% 12%, rgba(156, 182, 245, 0.28), transparent 55%),
+    radial-gradient(circle at 86% 88%, rgba(208, 172, 224, 0.24), transparent 55%),
+    var(--p-paper);
+}
+
+.bsa-pl-kicker {
+  font-size: 7.5px;
+  letter-spacing: 0.08em;
+  color: var(--p-accent);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bsa-pl-title {
+  font-family: var(--bsa-font-serif, Georgia, serif);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--p-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bsa-pl-date {
+  font-size: 7px;
+  letter-spacing: 0.08em;
+  color: var(--p-muted);
+}
+
+.bsa-pl-rule {
+  height: 1px;
+  background: var(--p-track);
+  margin: 1px 0 2px;
+}
+
+.bsa-pl-summary {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+}
+
+.bsa-pl-ring-wrap {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bsa-pl-ring {
   width: 100%;
-  height: auto;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.bsa-pl-ring-bg {
+  fill: none;
+  stroke: var(--p-track);
+  stroke-width: 3.6;
+}
+
+.bsa-pl-ring-fg {
+  fill: none;
+  stroke: var(--p-accent);
+  stroke-width: 3.6;
+  stroke-linecap: round;
+}
+
+.bsa-pl-ring-num {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+}
+
+.bsa-pl-ring-num strong {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--p-ink);
+}
+
+.bsa-pl-ring-num span {
+  font-size: 5.5px;
+  color: var(--p-muted);
+}
+
+.bsa-pl-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.bsa-pl-kpi {
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: var(--p-card);
+  border: 1px solid var(--p-track);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bsa-pl-kpi span {
+  font-size: 6px;
+  color: var(--p-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bsa-pl-kpi strong {
+  font-size: 8.5px;
+  font-weight: 700;
+  color: var(--p-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bsa-pl-wall-head {
+  margin-top: 2px;
+  font-size: 8px;
+  font-weight: 700;
+  color: var(--p-ink);
+}
+
+.bsa-pl-grid {
+  display: grid;
+  gap: 4px;
+}
+
+.bsa-pl-card {
+  border-radius: 4px;
+  background: var(--p-card);
+  border: 1px solid var(--p-track);
+  padding: 2.5px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bsa-pl-thumb {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: 2.5px;
+  overflow: hidden;
+  background: var(--p-track);
+}
+
+.bsa-pl-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
   display: block;
 }
 
-.bsa-preview-placeholder {
-  padding: 60px 12px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--bsa-page-muted);
+.bsa-pl-cap {
+  margin-top: 2px;
+  font-size: 6.5px;
+  font-weight: 700;
+  color: var(--p-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.bsa-preview-loading {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(15, 18, 26, 0.72);
-  color: #fff;
-  font-size: 10.5px;
+.bsa-pl-char {
+  font-size: 5.5px;
+  color: var(--p-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bsa-pl-empty {
+  width: 100%;
+  aspect-ratio: 3 / 4.8;
+  border: 1px dashed var(--p-track);
+  border-radius: 2.5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 6.5px;
+  color: var(--p-muted);
+}
+
+.bsa-pl-foot {
+  margin-top: 2px;
+  font-size: 6.5px;
+  letter-spacing: 0.08em;
+  color: var(--p-muted);
+}
+
+.bsa-preview-hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--bsa-page-muted);
+  text-align: center;
 }
 
 .bsa-studio-controls,
