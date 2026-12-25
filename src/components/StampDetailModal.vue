@@ -11,6 +11,7 @@ import { isImageRecordNsfw } from '@/core/nsfw';
 import {
   extractArtistNameFromMeta,
   fetchImageSidecarMeta,
+  formatArtistBundleFromMeta,
   verifyAndPruneMissingImage,
 } from '@/core/scanner';
 import { downloadImageToDevice, toImageSrc } from '@/st/stApi';
@@ -203,10 +204,12 @@ const currentImgNsfw = computed(() => {
 
 const masked = computed(() => albumState.prefs.privacyMask && currentImgNsfw.value && !tempUnmask.value);
 
-const displayArtistName = computed(
-  () => currentImage.value?.artistName?.trim() || sidecarMeta.value?.artist?.name?.trim() || '',
-);
-const displayArtistPrompt = computed(() => sidecarMeta.value?.artist?.prompt?.trim() || '');
+const displayArtistName = computed(() => {
+  const name = currentImage.value?.artistName?.trim() || sidecarMeta.value?.artist?.name?.trim() || '';
+  if (name) return name;
+  return sidecarMeta.value?.artist?.prompt?.trim() ? '未命名画师串' : '';
+});
+const displayArtistBundle = computed(() => formatArtistBundleFromMeta(sidecarMeta.value));
 
 const specSummary = computed(() => {
   const m = sidecarMeta.value;
@@ -380,7 +383,7 @@ async function copyPrompt(): Promise<void> {
 }
 
 async function copyArtistPrompt(): Promise<void> {
-  const text = displayArtistPrompt.value || displayArtistName.value;
+  const text = displayArtistBundle.value || displayArtistName.value;
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
@@ -630,7 +633,7 @@ function formatDateTime(ts: number | null | undefined): string {
                   <span class="bsa-v bsa-v--artist">
                     <strong>{{ displayArtistName }}</strong>
                     <button
-                      v-if="displayArtistPrompt && !masked"
+                      v-if="displayArtistBundle && !masked"
                       type="button"
                       class="bsa-copy-btn bsa-copy-btn--inline"
                       @click="copyArtistPrompt"
@@ -640,9 +643,9 @@ function formatDateTime(ts: number | null | undefined): string {
                     </button>
                   </span>
                 </div>
-                <div v-if="displayArtistPrompt && !masked" class="bsa-postcard-row bsa-postcard-row--box">
+                <div v-if="displayArtistBundle && !masked" class="bsa-postcard-row bsa-postcard-row--box">
                   <span class="bsa-k">整串内容</span>
-                  <pre class="bsa-prompt-box bsa-prompt-box--artist bsa-scroll">{{ displayArtistPrompt }}</pre>
+                  <pre class="bsa-prompt-box bsa-prompt-box--artist bsa-scroll">{{ displayArtistBundle }}</pre>
                 </div>
                 <div v-if="specSummary" class="bsa-postcard-row">
                   <span class="bsa-k">出图规格</span>
@@ -1686,9 +1689,10 @@ function formatDateTime(ts: number | null | undefined): string {
 }
 
 .bsa-prompt-box--artist {
-  max-height: 112px;
+  max-height: 160px;
   min-width: 0;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .bsa-k {

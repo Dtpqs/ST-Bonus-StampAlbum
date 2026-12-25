@@ -9,6 +9,7 @@ import { isImageRecordNsfw, isPresetNsfw, textLooksNsfw } from '@/core/nsfw';
 import { resolvePosterHeadings } from '@/core/posterExport';
 import {
   extractArtistNameFromMeta,
+  formatArtistBundleFromMeta,
   parseBonusMetaFromTag,
   reconcileDeletedImagesSilently,
   resetScannerStateForTest,
@@ -732,5 +733,40 @@ describe('albumStore core behaviors', () => {
     // 非法 JSON 备份返回友好错误
     expect(importAlbumBackupJson('not json').ok).toBe(false);
     expect(importAlbumBackupJson('{}').ok).toBe(false);
+  });
+
+  it('formats full artist bundle with positive, quality, and negative sections', () => {
+    const full = formatArtistBundleFromMeta({
+      backend: 'nai',
+      model: 'nai-diffusion-4-5-full',
+      negative: 'lowres, bad anatomy, jpeg artifacts',
+      artist: {
+        id: 'art1',
+        name: '琥珀胶片串',
+        prompt: '0.8::artist:demo_a::, 0.5::artist:demo_b::',
+      },
+      params: {
+        quality: 'very aesthetic, masterpiece, no text',
+      },
+    });
+    expect(full).toBe(
+      '【正面】\n0.8::artist:demo_a::, 0.5::artist:demo_b::\n\n【质量词】\nvery aesthetic, masterpiece, no text\n\n【负面】\nlowres, bad anatomy, jpeg artifacts',
+    );
+
+    // 缺少质量词时只输出正面与负面，不留空块
+    const posAndNeg = formatArtistBundleFromMeta({
+      negative: 'lowres, blurry',
+      artist: { name: '简约串', prompt: 'artist:simple' },
+    });
+    expect(posAndNeg).toBe('【正面】\nartist:simple\n\n【负面】\nlowres, blurry');
+
+    // 未选用画师串时（artist 为 null）不误拼整串内容
+    expect(
+      formatArtistBundleFromMeta({
+        negative: 'lowres',
+        artist: null,
+        params: { quality: 'masterpiece' },
+      }),
+    ).toBe('');
   });
 });

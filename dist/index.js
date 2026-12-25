@@ -5911,7 +5911,21 @@ function Qs(e) {
   const t = e.artist;
   return !t || typeof t != "object" ? "" : typeof t.name == "string" ? t.name.trim() : "";
 }
-async function vu(e) {
+function vu(e) {
+  if (!e || typeof e != "object") return "";
+  const t = e.artist;
+  if (!t || typeof t != "object") return "";
+  const s = typeof t.name == "string" ? t.name.trim() : "", a = typeof t.prompt == "string" ? t.prompt.trim() : "";
+  if (!s && !a) return "";
+  const n = typeof e.params?.quality == "string" ? e.params.quality.trim() : "", i = typeof e.negative == "string" ? e.negative.trim() : "", o = [];
+  return a && o.push(`【正面】
+${a}`), n && o.push(`【质量词】
+${n}`), i && o.push(`【负面】
+${i}`), o.join(`
+
+`);
+}
+async function xu(e) {
   const t = Te(e);
   if (!t) return null;
   if (pn.has(t)) return pn.get(t) ?? null;
@@ -5925,7 +5939,7 @@ async function vu(e) {
   });
   return gn.set(t, a), await a;
 }
-function xu(e) {
+function yu(e) {
   if (!e || typeof e != "string") return null;
   const t = e.match(/<bonus>([\s\S]*?)<\/bonus>/i);
   if (!t) return null;
@@ -5973,7 +5987,7 @@ async function Fs(e, t, s, a) {
   });
   await Promise.all(i);
 }
-async function yu(e, t) {
+async function ku(e, t) {
   const s = {
     phase: "chat",
     scannedFolders: 0,
@@ -6061,7 +6075,7 @@ async function yu(e, t) {
       try {
         const d = await Fr(l.normPath, t);
         if (d?.prompt) {
-          const f = xu(d.prompt);
+          const f = yu(d.prompt);
           f && (s.discoveredCount += 1, Ea(
             {
               path: l.normPath,
@@ -6154,47 +6168,47 @@ async function Vr(e) {
     fn.delete(t);
   }
 }
-const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = { class: "bsa-stamp-serial" }, _u = { class: "bsa-stamp-badges" }, Su = {
+const wu = { class: "bsa-stamp-frame" }, Cu = { class: "bsa-stamp-top" }, _u = { class: "bsa-stamp-serial" }, Su = { class: "bsa-stamp-badges" }, Tu = {
   key: 0,
   class: "bsa-badge bsa-badge--archived"
-}, Tu = {
+}, Iu = {
   key: 1,
   class: "bsa-badge bsa-badge--count"
-}, Iu = {
+}, Au = {
   key: 2,
   class: "bsa-badge bsa-badge--nsfw"
-}, Au = { class: "bsa-stamp-media" }, Eu = ["src", "alt"], Mu = {
+}, Eu = { class: "bsa-stamp-media" }, Mu = ["src", "alt"], $u = {
   key: 0,
   class: "bsa-foil-sheen",
   "aria-hidden": "true"
-}, $u = {
+}, Ou = {
   key: 1,
   class: "bsa-privacy-veil"
-}, Ou = { class: "bsa-seal-emblem" }, Lu = { class: "bsa-veil-title" }, Pu = {
+}, Lu = { class: "bsa-seal-emblem" }, Pu = { class: "bsa-veil-title" }, zu = {
   key: 3,
   class: "bsa-postmark-svg",
   viewBox: "0 0 88 88",
   "aria-hidden": "true"
-}, zu = {
+}, Nu = {
   x: "44",
   y: "47",
   "text-anchor": "middle",
   "font-size": "9.5",
   "font-weight": "700",
   fill: "currentColor"
-}, Nu = {
+}, ju = {
   key: 1,
   class: "bsa-stamp-broken"
-}, ju = {
+}, Du = {
   key: 2,
   class: "bsa-stamp-empty"
-}, Du = {
+}, Bu = {
   class: "bsa-empty-ornament",
   "aria-hidden": "true"
-}, Bu = { class: "bsa-empty-label" }, Ru = { class: "bsa-empty-cat" }, Fu = { class: "bsa-stamp-foot" }, Uu = ["title"], Vu = { class: "bsa-stamp-meta" }, Hu = { class: "bsa-stamp-sub" }, Ku = {
+}, Ru = { class: "bsa-empty-label" }, Fu = { class: "bsa-empty-cat" }, Uu = { class: "bsa-stamp-foot" }, Vu = ["title"], Hu = { class: "bsa-stamp-meta" }, Ku = { class: "bsa-stamp-sub" }, qu = {
   key: 0,
   class: "bsa-stamp-date"
-}, qu = /* @__PURE__ */ sa({
+}, Gu = /* @__PURE__ */ sa({
   __name: "StampCard",
   props: {
     item: {},
@@ -6255,16 +6269,16 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
         class: Q(["bsa-washi-tape", b.value]),
         "aria-hidden": "true"
       }, null, 2)) : G("", !0),
-      c("div", ku, [
-        c("div", wu, [
-          c("span", Cu, $(d.value), 1),
-          c("div", _u, [
-            e.item.archived ? (T(), A("span", Su, "绝版")) : G("", !0),
-            e.item.unlocked && l.value > 1 ? (T(), A("span", Tu, "×" + $(l.value), 1)) : G("", !0),
-            e.item.isNsfw && !e.privacyMask ? (T(), A("span", Iu, "私密")) : G("", !0)
+      c("div", wu, [
+        c("div", Cu, [
+          c("span", _u, $(d.value), 1),
+          c("div", Su, [
+            e.item.archived ? (T(), A("span", Tu, "绝版")) : G("", !0),
+            e.item.unlocked && l.value > 1 ? (T(), A("span", Iu, "×" + $(l.value), 1)) : G("", !0),
+            e.item.isNsfw && !e.privacyMask ? (T(), A("span", Au, "私密")) : G("", !0)
           ])
         ]),
-        c("div", Au, [
+        c("div", Eu, [
           e.item.unlocked && o.value && !n.value ? (T(), A(re, { key: 0 }, [
             c("img", {
               class: Q(["bsa-stamp-img", { "is-blurred": r.value }]),
@@ -6273,16 +6287,16 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
               loading: "lazy",
               decoding: "async",
               onError: _
-            }, null, 42, Eu),
-            e.theme === "obsidian-gold" && !r.value ? (T(), A("div", Mu)) : G("", !0),
-            r.value ? (T(), A("div", $u, [
-              c("div", Ou, [
+            }, null, 42, Mu),
+            e.theme === "obsidian-gold" && !r.value ? (T(), A("div", $u)) : G("", !0),
+            r.value ? (T(), A("div", Ou, [
+              c("div", Lu, [
                 R(V, {
                   name: "lock",
                   size: 18
                 })
               ]),
-              c("span", Lu, $(e.theme === "royal-post" ? "火漆封缄" : e.theme === "star-journal" ? "硫酸纸遮罩" : "私密典藏"), 1),
+              c("span", Pu, $(e.theme === "royal-post" ? "火漆封缄" : e.theme === "star-journal" ? "硫酸纸遮罩" : "私密典藏"), 1),
               c("button", {
                 type: "button",
                 class: "bsa-peek-btn",
@@ -6307,9 +6321,9 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                 size: 13
               })
             ])) : G("", !0),
-            e.theme === "royal-post" && !r.value ? (T(), A("svg", Pu, [
+            e.theme === "royal-post" && !r.value ? (T(), A("svg", zu, [
               P[3] || (P[3] = Oc('<circle cx="44" cy="44" r="39" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2" data-v-d58b849c></circle><circle cx="44" cy="44" r="31" fill="none" stroke="currentColor" stroke-width="1.2" data-v-d58b849c></circle><line x1="14" y1="36" x2="74" y2="36" stroke="currentColor" stroke-width="1" data-v-d58b849c></line><line x1="14" y1="52" x2="74" y2="52" stroke="currentColor" stroke-width="1" data-v-d58b849c></line><text x="44" y="27" text-anchor="middle" font-size="8" letter-spacing="1.6" fill="currentColor" data-v-d58b849c>POSTAGE</text>', 5)),
-              c("text", zu, $(f.value), 1),
+              c("text", Nu, $(f.value), 1),
               P[4] || (P[4] = c("text", {
                 x: "44",
                 y: "65",
@@ -6319,111 +6333,111 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                 fill: "currentColor"
               }, "COLLECTED", -1))
             ])) : G("", !0)
-          ], 64)) : e.item.unlocked && n.value ? (T(), A("div", Nu, [
+          ], 64)) : e.item.unlocked && n.value ? (T(), A("div", ju, [
             R(V, {
               name: "image",
               size: 24
             }),
             P[5] || (P[5] = c("span", { class: "bsa-broken-title" }, "原图链路失效", -1)),
             P[6] || (P[6] = c("span", { class: "bsa-broken-sub" }, "点击切换同款或整理", -1))
-          ])) : (T(), A("div", ju, [
-            c("div", Du, [
+          ])) : (T(), A("div", Du, [
+            c("div", Bu, [
               R(V, {
                 name: e.item.isNsfw && e.privacyMask ? "lock" : "stamp",
                 size: 24
               }, null, 8, ["name"])
             ]),
-            c("span", Bu, $(e.item.isNsfw && e.privacyMask ? "私密待寄达" : "待寄达 · UNCOLLECTED"), 1),
-            c("span", Ru, $(e.item.categoryLabel), 1)
+            c("span", Ru, $(e.item.isNsfw && e.privacyMask ? "私密待寄达" : "待寄达 · UNCOLLECTED"), 1),
+            c("span", Fu, $(e.item.categoryLabel), 1)
           ]))
         ]),
-        c("div", Fu, [
+        c("div", Uu, [
           c("div", {
             class: "bsa-stamp-title",
             title: r.value && !e.item.unlocked ? "私密特典" : e.item.displayTitle
-          }, $(!e.item.unlocked && r.value ? "私密限定 · 未解锁" : e.item.displayTitle), 9, Uu),
-          c("div", Vu, [
-            c("span", Hu, $(g.value), 1),
-            e.item.unlocked ? (T(), A("span", Ku, $(f.value), 1)) : G("", !0)
+          }, $(!e.item.unlocked && r.value ? "私密限定 · 未解锁" : e.item.displayTitle), 9, Vu),
+          c("div", Hu, [
+            c("span", Ku, $(g.value), 1),
+            e.item.unlocked ? (T(), A("span", qu, $(f.value), 1)) : G("", !0)
           ])
         ])
       ])
     ], 38));
   }
-}), Gu = /* @__PURE__ */ na(qu, [["__scopeId", "data-v-d58b849c"]]), Wu = { class: "bsa-detail-head" }, Xu = { class: "bsa-detail-titles" }, Yu = { class: "bsa-detail-name-row" }, Ju = { class: "bsa-detail-title" }, Zu = { class: "bsa-detail-cat" }, Qu = {
+}), Wu = /* @__PURE__ */ na(Gu, [["__scopeId", "data-v-d58b849c"]]), Xu = { class: "bsa-detail-head" }, Yu = { class: "bsa-detail-titles" }, Ju = { class: "bsa-detail-name-row" }, Zu = { class: "bsa-detail-title" }, Qu = { class: "bsa-detail-cat" }, ef = {
   key: 0,
   class: "bsa-detail-tag"
-}, ef = {
+}, tf = {
   key: 0,
   class: "bsa-detail-renamed"
-}, tf = { class: "bsa-detail-head-actions" }, sf = { class: "bsa-detail-body bsa-scroll" }, af = {
+}, sf = { class: "bsa-detail-head-actions" }, af = { class: "bsa-detail-body bsa-scroll" }, nf = {
   key: 0,
   class: "bsa-detail-front"
-}, nf = ["src", "alt", "title"], of = {
+}, of = ["src", "alt", "title"], rf = {
   key: 1,
   class: "bsa-detail-broken"
-}, rf = {
+}, lf = {
   key: 2,
   class: "bsa-detail-veil"
-}, lf = { class: "bsa-veil-seal" }, cf = {
+}, cf = { class: "bsa-veil-seal" }, df = {
   key: 0,
   class: "bsa-detail-note"
-}, df = {
+}, uf = {
   key: 1,
   class: "bsa-artist-bar"
-}, uf = { class: "bsa-artist-tag" }, ff = { class: "bsa-artist-name" }, pf = { class: "bsa-detail-toolbar" }, gf = ["disabled"], hf = ["disabled"], mf = {
+}, ff = { class: "bsa-artist-tag" }, pf = { class: "bsa-artist-name" }, gf = { class: "bsa-detail-toolbar" }, hf = ["disabled"], mf = ["disabled"], bf = {
   key: 2,
   class: "bsa-strip-section"
-}, bf = { class: "bsa-strip-label" }, vf = { class: "bsa-strip-list bsa-scroll" }, xf = ["onClick"], yf = ["src", "alt"], kf = { class: "bsa-strip-char" }, wf = {
+}, vf = { class: "bsa-strip-label" }, xf = { class: "bsa-strip-list bsa-scroll" }, yf = ["onClick"], kf = ["src", "alt"], wf = { class: "bsa-strip-char" }, Cf = {
   key: 3,
   class: "bsa-chars-bar"
-}, Cf = { class: "bsa-chars-label" }, _f = { class: "bsa-chars-chips" }, Sf = ["onClick"], Tf = {
+}, _f = { class: "bsa-chars-label" }, Sf = { class: "bsa-chars-chips" }, Tf = ["onClick"], If = {
   key: 1,
   class: "bsa-detail-back"
-}, If = { class: "bsa-postcard" }, Af = { class: "bsa-postcard-head" }, Ef = { class: "bsa-postcard-stamp" }, Mf = { class: "bsa-postcard-grid" }, $f = { class: "bsa-postcard-row" }, Of = { class: "bsa-v" }, Lf = {
+}, Af = { class: "bsa-postcard" }, Ef = { class: "bsa-postcard-head" }, Mf = { class: "bsa-postcard-stamp" }, $f = { class: "bsa-postcard-grid" }, Of = { class: "bsa-postcard-row" }, Lf = { class: "bsa-v" }, Pf = {
   key: 0,
   class: "bsa-postcard-row"
-}, Pf = { class: "bsa-v" }, zf = { class: "bsa-postcard-row" }, Nf = { class: "bsa-v" }, jf = {
+}, zf = { class: "bsa-v" }, Nf = { class: "bsa-postcard-row" }, jf = { class: "bsa-v" }, Df = {
   key: 1,
   class: "bsa-postcard-row"
-}, Df = { class: "bsa-v" }, Bf = { class: "bsa-postcard-row" }, Rf = { class: "bsa-v" }, Ff = {
+}, Bf = { class: "bsa-v" }, Rf = { class: "bsa-postcard-row" }, Ff = { class: "bsa-v" }, Uf = {
   key: 2,
   class: "bsa-postcard-row"
-}, Uf = { class: "bsa-v bsa-v--artist" }, Vf = {
+}, Vf = { class: "bsa-v bsa-v--artist" }, Hf = {
   key: 3,
   class: "bsa-postcard-row bsa-postcard-row--box"
-}, Hf = { class: "bsa-prompt-box bsa-prompt-box--artist bsa-scroll" }, Kf = {
+}, Kf = { class: "bsa-prompt-box bsa-prompt-box--artist bsa-scroll" }, qf = {
   key: 4,
   class: "bsa-postcard-row"
-}, qf = { class: "bsa-v" }, Gf = {
+}, Gf = { class: "bsa-v" }, Wf = {
   key: 5,
   class: "bsa-postcard-row"
-}, Wf = { class: "bsa-v" }, Xf = { class: "bsa-postcard-row" }, Yf = { class: "bsa-v bsa-v--mono" }, Jf = {
+}, Xf = { class: "bsa-v" }, Yf = { class: "bsa-postcard-row" }, Jf = { class: "bsa-v bsa-v--mono" }, Zf = {
   key: 0,
   class: "bsa-postcard-note"
-}, Zf = {
+}, Qf = {
   key: 1,
   class: "bsa-postcard-prompt"
-}, Qf = { class: "bsa-prompt-head" }, ep = { class: "bsa-prompt-box bsa-scroll" }, tp = {
+}, ep = { class: "bsa-prompt-head" }, tp = { class: "bsa-prompt-box bsa-scroll" }, sp = {
   key: 1,
   class: "bsa-locked-detail"
-}, sp = { class: "bsa-locked-emblem" }, ap = { class: "bsa-locked-desc" }, np = {
+}, ap = { class: "bsa-locked-emblem" }, np = { class: "bsa-locked-desc" }, ip = {
   key: 0,
   class: "bsa-locked-preview"
-}, ip = {
+}, op = {
   key: 0,
   class: "bsa-detail-footnav"
-}, op = ["disabled"], rp = {
+}, rp = ["disabled"], lp = {
   key: 0,
   class: "bsa-same-slot-pager",
   title: "点击切换同款图，或按键盘 ← / → 方向键"
-}, lp = { class: "bsa-same-step-label" }, cp = {
+}, cp = { class: "bsa-same-step-label" }, dp = {
   key: 1,
   class: "bsa-slot-nav-hint"
-}, dp = ["disabled"], up = { class: "bsa-confirm-card" }, fp = { class: "bsa-confirm-head" }, pp = { class: "bsa-confirm-icon" }, gp = { class: "bsa-confirm-preview" }, hp = { class: "bsa-confirm-thumb" }, mp = ["src", "alt"], bp = { class: "bsa-confirm-info" }, vp = { key: 0 }, xp = { class: "bsa-confirm-desc" }, yp = { class: "bsa-confirm-actions" }, kp = ["disabled"], wp = ["disabled"], Cp = { class: "bsa-lightbox-top" }, _p = { class: "bsa-lightbox-left" }, Sp = { class: "bsa-lightbox-cap" }, Tp = {
+}, up = ["disabled"], fp = { class: "bsa-confirm-card" }, pp = { class: "bsa-confirm-head" }, gp = { class: "bsa-confirm-icon" }, hp = { class: "bsa-confirm-preview" }, mp = { class: "bsa-confirm-thumb" }, bp = ["src", "alt"], vp = { class: "bsa-confirm-info" }, xp = { key: 0 }, yp = { class: "bsa-confirm-desc" }, kp = { class: "bsa-confirm-actions" }, wp = ["disabled"], Cp = ["disabled"], _p = { class: "bsa-lightbox-top" }, Sp = { class: "bsa-lightbox-left" }, Tp = { class: "bsa-lightbox-cap" }, Ip = {
   key: 0,
   class: "bsa-lightbox-pager"
-}, Ip = { class: "bsa-lightbox-count" }, Ap = { class: "bsa-lightbox-actions" }, Ep = ["disabled"], Mp = { class: "bsa-lb-hide-xs" }, $p = { class: "bsa-lb-hide-xs" }, Op = ["src", "alt"], Lp = /* @__PURE__ */ sa({
+}, Ap = { class: "bsa-lightbox-count" }, Ep = { class: "bsa-lightbox-actions" }, Mp = ["disabled"], $p = { class: "bsa-lb-hide-xs" }, Op = { class: "bsa-lb-hide-xs" }, Lp = ["src", "alt"], Pp = /* @__PURE__ */ sa({
   __name: "StampDetailModal",
   props: {
     item: {},
@@ -6460,7 +6474,7 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
       async ([k, m]) => {
         const M = ++v;
         if (_.value = null, d.value = !1, !k || !m) return;
-        const j = await vu(m);
+        const j = await xu(m);
         if (M !== v) return;
         _.value = j;
         const N = Qs(j);
@@ -6503,9 +6517,10 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
     });
     const L = J(() => s.item ? w.data.slots[s.item.presetId] ?? null : null), ce = J(
       () => s.item ? w.library?.presets.find((k) => k.id === s.item.presetId) ?? null : null
-    ), ve = J(() => B.value ? ds(B.value, L.value, ce.value) : !!s.item?.isNsfw), de = J(() => w.prefs.privacyMask && ve.value && !o.value), se = J(
-      () => B.value?.artistName?.trim() || _.value?.artist?.name?.trim() || ""
-    ), ne = J(() => _.value?.artist?.prompt?.trim() || ""), oe = J(() => {
+    ), ve = J(() => B.value ? ds(B.value, L.value, ce.value) : !!s.item?.isNsfw), de = J(() => w.prefs.privacyMask && ve.value && !o.value), se = J(() => {
+      const k = B.value?.artistName?.trim() || _.value?.artist?.name?.trim() || "";
+      return k || (_.value?.artist?.prompt?.trim() ? "未命名画师串" : "");
+    }), ne = J(() => vu(_.value)), oe = J(() => {
       const k = _.value;
       if (!k) return "";
       const m = [];
@@ -6624,16 +6639,16 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
         role: "dialog",
         "aria-modal": "true"
       }, [
-        c("header", Wu, [
-          c("div", Xu, [
-            c("div", Yu, [
-              c("h3", Ju, $(!e.item.unlocked && de.value ? "私密限定 · 未解锁" : e.item.displayTitle), 1),
-              c("span", Zu, $(e.item.categoryLabel), 1),
-              e.item.archived ? (T(), A("span", Qu, "典藏绝版")) : G("", !0)
+        c("header", Xu, [
+          c("div", Yu, [
+            c("div", Ju, [
+              c("h3", Zu, $(!e.item.unlocked && de.value ? "私密限定 · 未解锁" : e.item.displayTitle), 1),
+              c("span", Qu, $(e.item.categoryLabel), 1),
+              e.item.archived ? (T(), A("span", ef, "典藏绝版")) : G("", !0)
             ]),
-            e.item.currentLibraryTitle ? (T(), A("p", ef, " 原解锁名已保留 · 当前词库名：" + $(e.item.currentLibraryTitle), 1)) : G("", !0)
+            e.item.currentLibraryTitle ? (T(), A("p", tf, " 原解锁名已保留 · 当前词库名：" + $(e.item.currentLibraryTitle), 1)) : G("", !0)
           ]),
-          c("div", tf, [
+          c("div", sf, [
             e.item.unlocked ? (T(), A("button", {
               key: 0,
               type: "button",
@@ -6659,38 +6674,38 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
             ])
           ])
         ]),
-        c("div", sf, [
+        c("div", af, [
           e.item.unlocked && B.value ? (T(), A(re, { key: 0 }, [
-            n.value ? (T(), A("div", Tf, [
-              c("div", If, [
-                c("div", Af, [
+            n.value ? (T(), A("div", If, [
+              c("div", Af, [
+                c("div", Ef, [
                   m[23] || (m[23] = c("span", { class: "bsa-postcard-kicker" }, "POSTCARD ARCHIVE · 特典档案卡", -1)),
-                  c("span", Ef, $(z(B.value.unlockedAt)), 1)
+                  c("span", Mf, $(z(B.value.unlockedAt)), 1)
                 ]),
-                c("div", Mf, [
-                  c("div", $f, [
+                c("div", $f, [
+                  c("div", Of, [
                     m[24] || (m[24] = c("span", { class: "bsa-k" }, "保留原名", -1)),
-                    c("span", Of, $(e.item.displayTitle), 1)
+                    c("span", Lf, $(e.item.displayTitle), 1)
                   ]),
-                  e.item.currentLibraryTitle ? (T(), A("div", Lf, [
+                  e.item.currentLibraryTitle ? (T(), A("div", Pf, [
                     m[25] || (m[25] = c("span", { class: "bsa-k" }, "现词库名", -1)),
-                    c("span", Pf, $(e.item.currentLibraryTitle), 1)
+                    c("span", zf, $(e.item.currentLibraryTitle), 1)
                   ])) : G("", !0),
-                  c("div", zf, [
+                  c("div", Nf, [
                     m[26] || (m[26] = c("span", { class: "bsa-k" }, "归属角色", -1)),
-                    c("span", Nf, $(B.value.character), 1)
+                    c("span", jf, $(B.value.character), 1)
                   ]),
-                  B.value.cast.length ? (T(), A("div", jf, [
+                  B.value.cast.length ? (T(), A("div", Df, [
                     m[27] || (m[27] = c("span", { class: "bsa-k" }, "画面参演", -1)),
-                    c("span", Df, $(B.value.cast.join(" · ")), 1)
+                    c("span", Bf, $(B.value.cast.join(" · ")), 1)
                   ])) : G("", !0),
-                  c("div", Bf, [
+                  c("div", Rf, [
                     m[28] || (m[28] = c("span", { class: "bsa-k" }, "解锁进度", -1)),
-                    c("span", Rf, "共 " + $(e.item.allImages.length) + " 张 · 涉及 " + $(e.item.triggeredCharacters.length) + " 位角色", 1)
+                    c("span", Ff, "共 " + $(e.item.allImages.length) + " 张 · 涉及 " + $(e.item.triggeredCharacters.length) + " 位角色", 1)
                   ]),
-                  se.value ? (T(), A("div", Ff, [
+                  se.value ? (T(), A("div", Uf, [
                     m[29] || (m[29] = c("span", { class: "bsa-k" }, "画师串", -1)),
-                    c("span", Uf, [
+                    c("span", Vf, [
                       c("strong", null, $(se.value), 1),
                       ne.value && !de.value ? (T(), A("button", {
                         key: 0,
@@ -6706,29 +6721,29 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                       ])) : G("", !0)
                     ])
                   ])) : G("", !0),
-                  ne.value && !de.value ? (T(), A("div", Vf, [
+                  ne.value && !de.value ? (T(), A("div", Hf, [
                     m[30] || (m[30] = c("span", { class: "bsa-k" }, "整串内容", -1)),
-                    c("pre", Hf, $(ne.value), 1)
+                    c("pre", Kf, $(ne.value), 1)
                   ])) : G("", !0),
-                  oe.value ? (T(), A("div", Kf, [
+                  oe.value ? (T(), A("div", qf, [
                     m[31] || (m[31] = c("span", { class: "bsa-k" }, "出图规格", -1)),
-                    c("span", qf, $(oe.value), 1)
+                    c("span", Gf, $(oe.value), 1)
                   ])) : G("", !0),
-                  B.value.seed !== null ? (T(), A("div", Gf, [
+                  B.value.seed !== null ? (T(), A("div", Wf, [
                     m[32] || (m[32] = c("span", { class: "bsa-k" }, "生成种子", -1)),
-                    c("span", Wf, $(B.value.seed), 1)
+                    c("span", Xf, $(B.value.seed), 1)
                   ])) : G("", !0),
-                  c("div", Xf, [
+                  c("div", Yf, [
                     m[33] || (m[33] = c("span", { class: "bsa-k" }, "图片链路", -1)),
-                    c("span", Yf, $(B.value.path), 1)
+                    c("span", Jf, $(B.value.path), 1)
                   ])
                 ]),
-                B.value.note ? (T(), A("div", Jf, [
+                B.value.note ? (T(), A("div", Zf, [
                   m[34] || (m[34] = c("span", { class: "bsa-k" }, "特典题记", -1)),
                   c("p", null, "「" + $(B.value.note) + "」", 1)
                 ])) : G("", !0),
-                B.value.prompt ? (T(), A("div", Zf, [
-                  c("div", Qf, [
+                B.value.prompt ? (T(), A("div", Qf, [
+                  c("div", ep, [
                     m[35] || (m[35] = c("span", { class: "bsa-k" }, "生图提示词", -1)),
                     c("button", {
                       type: "button",
@@ -6742,16 +6757,16 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                       c("span", null, $(l.value ? "已复制" : "复制"), 1)
                     ])
                   ]),
-                  c("pre", ep, $(de.value ? "（私密遮罩开启中，请先在正面掀开查看）" : B.value.prompt), 1)
+                  c("pre", tp, $(de.value ? "（私密遮罩开启中，请先在正面掀开查看）" : B.value.prompt), 1)
                 ])) : G("", !0)
               ])
-            ])) : (T(), A("div", af, [
+            ])) : (T(), A("div", nf, [
               c("div", {
                 class: "bsa-detail-stage",
                 onTouchstartPassive: ie,
                 onTouchendPassive: H
               }, [
-                r.value ? (T(), A("div", of, [
+                r.value ? (T(), A("div", rf, [
                   R(V, {
                     name: "image",
                     size: 36
@@ -6766,9 +6781,9 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                   title: de.value ? "" : "点击放大查看原图",
                   onClick: q,
                   onError: Ne
-                }, null, 42, nf)),
-                de.value && !r.value ? (T(), A("div", rf, [
-                  c("div", lf, [
+                }, null, 42, of)),
+                de.value && !r.value ? (T(), A("div", lf, [
+                  c("div", cf, [
                     R(V, {
                       name: "lock",
                       size: 22
@@ -6788,18 +6803,18 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                   ])
                 ])) : G("", !0)
               ], 32),
-              B.value.note && !de.value ? (T(), A("blockquote", cf, " 「" + $(B.value.note) + "」 ", 1)) : G("", !0),
-              se.value && !de.value ? (T(), A("div", df, [
-                c("span", uf, [
+              B.value.note && !de.value ? (T(), A("blockquote", df, " 「" + $(B.value.note) + "」 ", 1)) : G("", !0),
+              se.value && !de.value ? (T(), A("div", uf, [
+                c("span", ff, [
                   R(V, {
                     name: "brush",
                     size: 13
                   }),
                   m[19] || (m[19] = c("span", { class: "bsa-artist-label" }, "画师串", -1)),
-                  c("strong", ff, $(se.value), 1)
+                  c("strong", pf, $(se.value), 1)
                 ])
               ])) : G("", !0),
-              c("div", pf, [
+              c("div", gf, [
                 e.activeCharacter ? (T(), A("button", {
                   key: 0,
                   type: "button",
@@ -6845,7 +6860,7 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                     size: 14
                   }),
                   m[20] || (m[20] = c("span", null, "删除", -1))
-                ], 8, gf),
+                ], 8, hf),
                 c("button", {
                   type: "button",
                   class: "bsa-tool-btn bsa-tool-btn--studio",
@@ -6858,11 +6873,11 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                     size: 14
                   }),
                   m[21] || (m[21] = c("span", null, "绘台", -1))
-                ], 8, hf)
+                ], 8, mf)
               ]),
-              P.value.length > 1 ? (T(), A("div", mf, [
-                c("div", bf, " 同款已收录 " + $(P.value.length) + " 张（点选预览或更换封面） ", 1),
-                c("div", vf, [
+              P.value.length > 1 ? (T(), A("div", bf, [
+                c("div", vf, " 同款已收录 " + $(P.value.length) + " 张（点选预览或更换封面） ", 1),
+                c("div", xf, [
                   (T(!0), A(re, null, ze(P.value, (M, j) => (T(), A("button", {
                     key: M.path,
                     type: "button",
@@ -6876,20 +6891,20 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                         "is-blurred": F(w).prefs.privacyMask && F(ds)(M, L.value, ce.value)
                       }),
                       loading: "lazy"
-                    }, null, 10, yf),
-                    c("span", kf, $(M.character), 1)
-                  ], 10, xf))), 128))
+                    }, null, 10, kf),
+                    c("span", wf, $(M.character), 1)
+                  ], 10, yf))), 128))
                 ])
               ])) : G("", !0),
-              e.item.triggeredCharacters.length ? (T(), A("div", wf, [
-                c("span", Cf, [
+              e.item.triggeredCharacters.length ? (T(), A("div", Cf, [
+                c("span", _f, [
                   R(V, {
                     name: "users",
                     size: 13
                   }),
                   m[22] || (m[22] = je(" 触发过此特典的角色： ", -1))
                 ]),
-                c("div", _f, [
+                c("div", Sf, [
                   (T(!0), A(re, null, ze(e.item.triggeredCharacters, (M) => (T(), A("button", {
                     key: M.name,
                     type: "button",
@@ -6900,20 +6915,20 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                   }, [
                     c("span", null, $(M.name), 1),
                     c("small", null, "×" + $(M.count), 1)
-                  ], 10, Sf))), 128))
+                  ], 10, Tf))), 128))
                 ])
               ])) : G("", !0)
             ]))
-          ], 64)) : (T(), A("div", tp, [
-            c("div", sp, [
+          ], 64)) : (T(), A("div", sp, [
+            c("div", ap, [
               R(V, {
                 name: de.value ? "lock" : "gift",
                 size: 36
               }, null, 8, ["name"])
             ]),
             c("h4", null, $(de.value ? "私密限定 · 尚未解锁" : e.item.displayTitle), 1),
-            c("p", ap, " 分类：" + $(e.item.categoryLabel) + " · 尚未在任何聊天中收集到这款特典盲盒。 ", 1),
-            e.item.libraryPrompt && !de.value ? (T(), A("div", np, [
+            c("p", np, " 分类：" + $(e.item.categoryLabel) + " · 尚未在任何聊天中收集到这款特典盲盒。 ", 1),
+            e.item.libraryPrompt && !de.value ? (T(), A("div", ip, [
               m[36] || (m[36] = c("span", { class: "bsa-k" }, "盲盒风格指引", -1)),
               c("p", null, $(e.item.libraryPrompt), 1)
             ])) : G("", !0),
@@ -6931,7 +6946,7 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
             ])) : G("", !0)
           ]))
         ]),
-        e.hasPrevSlot || e.hasNextSlot || P.value.length > 1 ? (T(), A("footer", ip, [
+        e.hasPrevSlot || e.hasNextSlot || P.value.length > 1 ? (T(), A("footer", op, [
           c("button", {
             type: "button",
             class: "bsa-slot-nav-btn",
@@ -6943,8 +6958,8 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
               size: 15
             }),
             m[38] || (m[38] = c("span", null, "上一款特典", -1))
-          ], 8, op),
-          P.value.length > 1 ? (T(), A("div", rp, [
+          ], 8, rp),
+          P.value.length > 1 ? (T(), A("div", lp, [
             c("button", {
               type: "button",
               class: "bsa-same-step-btn",
@@ -6956,7 +6971,7 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                 size: 14
               })
             ]),
-            c("span", lp, "同款 " + $(te.value + 1) + "/" + $(P.value.length), 1),
+            c("span", cp, "同款 " + $(te.value + 1) + "/" + $(P.value.length), 1),
             c("button", {
               type: "button",
               class: "bsa-same-step-btn",
@@ -6968,7 +6983,7 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                 size: 14
               })
             ])
-          ])) : (T(), A("span", cp, "点击图片可放大查看")),
+          ])) : (T(), A("span", dp, "点击图片可放大查看")),
           c("button", {
             type: "button",
             class: "bsa-slot-nav-btn",
@@ -6980,7 +6995,7 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
               name: "chevron-right",
               size: 15
             })
-          ], 8, dp)
+          ], 8, up)
         ])) : G("", !0)
       ], 2),
       f.value && B.value ? (T(), A("div", {
@@ -6991,9 +7006,9 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
         "aria-label": "确认删除图片",
         onClick: m[10] || (m[10] = ct((M) => !g.value && (f.value = !1), ["self"]))
       }, [
-        c("div", up, [
-          c("div", fp, [
-            c("span", pp, [
+        c("div", fp, [
+          c("div", pp, [
+            c("span", gp, [
               R(V, {
                 name: "trash",
                 size: 18
@@ -7001,21 +7016,21 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
             ]),
             c("h4", null, $(Ie.value ? "确认永久删除这张图片？" : "确认移出这条历史图记录？"), 1)
           ]),
-          c("div", gp, [
-            c("div", hp, [
+          c("div", hp, [
+            c("div", mp, [
               c("img", {
                 src: F(Xe)(B.value.path),
                 alt: e.item.displayTitle,
                 class: Q({ "is-blurred": de.value })
-              }, null, 10, mp)
+              }, null, 10, bp)
             ]),
-            c("div", bp, [
+            c("div", vp, [
               c("strong", null, $(e.item.displayTitle), 1),
               c("small", null, $(B.value.character) + " · " + $(z(B.value.unlockedAt)), 1),
-              se.value ? (T(), A("small", vp, "画师串：" + $(se.value), 1)) : G("", !0)
+              se.value ? (T(), A("small", xp, "画师串：" + $(se.value), 1)) : G("", !0)
             ])
           ]),
-          c("p", xp, [
+          c("p", yp, [
             Ie.value ? (T(), A(re, { key: 0 }, [
               m[40] || (m[40] = je(" 将同步删除服务器", -1)),
               m[41] || (m[41] = c("strong", null, "原始图片文件", -1)),
@@ -7024,19 +7039,19 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
               je(" 该图片为早期历史图，确认后将仅从集邮册移出记录，不删除磁盘原文件。 ")
             ], 64))
           ]),
-          c("div", yp, [
+          c("div", kp, [
             c("button", {
               type: "button",
               class: "bsa-confirm-btn",
               disabled: g.value,
               onClick: m[9] || (m[9] = (M) => f.value = !1)
-            }, " 取消 ", 8, kp),
+            }, " 取消 ", 8, wp),
             c("button", {
               type: "button",
               class: "bsa-confirm-btn bsa-confirm-btn--danger",
               disabled: g.value,
               onClick: Me
-            }, $(g.value ? "删除中…" : Ie.value ? "确认永久删除" : "确认移出"), 9, wp)
+            }, $(g.value ? "删除中…" : Ie.value ? "确认永久删除" : "确认移出"), 9, Cp)
           ])
         ])
       ])) : G("", !0),
@@ -7048,10 +7063,10 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
         "aria-label": "放大查看原图",
         onClick: ct(W, ["self"])
       }, [
-        c("div", Cp, [
-          c("div", _p, [
-            c("span", Sp, $(e.item.displayTitle), 1),
-            P.value.length > 1 ? (T(), A("div", Tp, [
+        c("div", _p, [
+          c("div", Sp, [
+            c("span", Tp, $(e.item.displayTitle), 1),
+            P.value.length > 1 ? (T(), A("div", Ip, [
               c("button", {
                 type: "button",
                 class: "bsa-lightbox-step",
@@ -7063,7 +7078,7 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                   size: 15
                 })
               ]),
-              c("span", Ip, $(te.value + 1) + "/" + $(P.value.length), 1),
+              c("span", Ap, $(te.value + 1) + "/" + $(P.value.length), 1),
               c("button", {
                 type: "button",
                 class: "bsa-lightbox-step",
@@ -7077,7 +7092,7 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
               ])
             ])) : G("", !0)
           ]),
-          c("div", Ap, [
+          c("div", Ep, [
             c("button", {
               type: "button",
               class: "bsa-lightbox-btn",
@@ -7089,8 +7104,8 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                 name: "download",
                 size: 15
               }),
-              c("span", Mp, $(b.value ? "下载中…" : "下载原图"), 1)
-            ], 8, Ep),
+              c("span", $p, $(b.value ? "下载中…" : "下载原图"), 1)
+            ], 8, Mp),
             c("button", {
               type: "button",
               class: "bsa-lightbox-btn",
@@ -7100,7 +7115,7 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
                 name: C.value ? "minimize" : "maximize",
                 size: 15
               }, null, 8, ["name"]),
-              c("span", $p, $(C.value ? "适应屏幕" : "放大原图"), 1)
+              c("span", Op, $(C.value ? "适应屏幕" : "放大原图"), 1)
             ]),
             c("button", {
               type: "button",
@@ -7126,16 +7141,16 @@ const ku = { class: "bsa-stamp-frame" }, wu = { class: "bsa-stamp-top" }, Cu = {
             alt: e.item.displayTitle,
             class: Q(["bsa-lightbox-img", { "is-zoomed": C.value }]),
             onClick: m[14] || (m[14] = ct((M) => C.value = !C.value, ["stop"]))
-          }, null, 10, Op)
+          }, null, 10, Lp)
         ], 32)
       ])) : G("", !0)
     ])) : G("", !0);
   }
-}), Pp = /* @__PURE__ */ na(Lp, [["__scopeId", "data-v-d786f79c"]]);
+}), zp = /* @__PURE__ */ na(Pp, [["__scopeId", "data-v-36635ba4"]]);
 function so(e) {
   return String(e || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
-function zp(e) {
+function Np(e) {
   const t = `帷幕尚未拉起之前，所有值得私藏的瞬间都该被妥善装裱、缄于火漆之下。从初遇的那场晚风算起，我们已在这座私人沙龙里共度了 ${e.companionDays} 天——这册编号档案从不对外展陈，只留待漫长的冬夜里，在壁炉与烛影间重温那些令心跳失衡的华美幕间。`, s = {
     ...e,
     preface: e.preface.trim() || t
@@ -7880,7 +7895,7 @@ function zp(e) {
 function ao(e) {
   return String(e || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
-function Np(e) {
+function jp(e) {
   const t = `初遇至今，寒来暑往，已相伴 ${e.companionDays} 日。拾取散落于日常与梦境间的几幅光影，宣纸线装成册，留待岁月长存。`, s = {
     ...e,
     preface: e.preface.trim() || t
@@ -8287,7 +8302,7 @@ function Np(e) {
 function no(e) {
   return String(e || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
-function jp(e) {
+function Dp(e) {
   const t = `把每一次心跳加速与灯火明灭，都压制成高反差银盐与冷光波段。这不是规整的纪念相册，而是一册持续显影的当代特刊——记录从初次对话至今共 ${e.companionDays} 天，所有未被时间稀释的锋芒与偏爱。`, s = {
     ...e,
     preface: e.preface.trim() || t
@@ -8830,7 +8845,7 @@ function Ln(e) {
   const t = new Date(e);
   return `${t.getFullYear()}.${String(t.getMonth() + 1).padStart(2, "0")}.${String(t.getDate()).padStart(2, "0")}`;
 }
-function Dp(e, t = Date.now()) {
+function Bp(e, t = Date.now()) {
   const s = e.filter((E) => typeof E == "number" && Number.isFinite(E) && E > 9466848e5), a = s.length ? Math.min(...s) : t, n = Math.min(a, t), i = Ln(n), o = Ln(t), r = `${i} ～ ${o}`, l = new Date(n), d = new Date(t), f = Date.UTC(l.getFullYear(), l.getMonth(), l.getDate()), g = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()), b = Math.max(1, Math.floor((g - f) / 864e5) + 1);
   return { firstDateStr: i, todayDateStr: o, dateRangeStr: r, companionDays: b };
 }
@@ -8851,7 +8866,7 @@ async function io(e) {
     return null;
   }
 }
-function Bp(e) {
+function Rp(e) {
   const t = e.dateRangeStr.split(/[～~—-]/).map((a) => a.trim()).filter(Boolean), s = {
     character: e.character,
     bookTitle: e.bookTitle,
@@ -8864,13 +8879,13 @@ function Bp(e) {
     coverDataUrl: e.coverDataUrl,
     pages: e.pages
   };
-  return e.style === "celestial" ? Np(s) : e.style === "cinema" ? jp(s) : zp(s);
+  return e.style === "celestial" ? jp(s) : e.style === "cinema" ? Dp(s) : Np(s);
 }
-function Rp(e, t, s = Date.now()) {
+function Fp(e, t, s = Date.now()) {
   const n = typeof e == "number" && Number.isFinite(e) && e > 9466848e5 ? [e] : t;
-  return Dp(n, s);
+  return Bp(n, s);
 }
-async function Fp(e) {
+async function Up(e) {
   if (!e.entries.length) return !1;
   const t = e.entries.length + 1;
   let s = 0;
@@ -8891,10 +8906,10 @@ async function Fp(e) {
     });
   }
   if (!n.length) return !1;
-  const i = Rp(
+  const i = Fp(
     e.startTimestamp,
     e.entries.map((d) => d.unlockedAt)
-  ), o = Bp({
+  ), o = Rp({
     character: e.character,
     bookTitle: e.bookTitle.trim() || `${e.character} · 特典画集`,
     preface: e.preface.trim(),
@@ -8960,14 +8975,14 @@ const si = {
     styleZh: "黑金典藏图鉴"
   }
 };
-function Up(e) {
+function Vp(e) {
   return si[e];
 }
 function Hr(e, t, s, a) {
   const n = si[e], i = (a || "").trim(), o = i ? `${n.styleEn} · ${i}` : `${n.styleEn} · ${n.styleZh}`, d = `集邮档案 · ${(s || "").trim() || (t || "全局特典图鉴")}`;
   return { kickerLine: o, mainTitleLine: d };
 }
-function Vp(e) {
+function Hp(e) {
   return new Promise((t) => {
     const s = new Image();
     s.crossOrigin = "anonymous", s.onload = () => t(s), s.onerror = () => t(null), s.src = e;
@@ -8976,12 +8991,12 @@ function Vp(e) {
 function fa(e, t, s, a, n, i) {
   e.beginPath(), e.moveTo(t + i, s), e.arcTo(t + a, s, t + a, s + n, i), e.arcTo(t + a, s + n, t, s + n, i), e.arcTo(t, s + n, t, s, i), e.arcTo(t, s, t + a, s, i), e.closePath();
 }
-function Hp(e, t, s, a, n, i) {
+function Kp(e, t, s, a, n, i) {
   const o = t.width / t.height, r = n / i;
   let l = 0, d = 0, f = t.width, g = t.height;
   o > r ? (f = t.height * r, l = (t.width - f) / 2) : (g = t.width / r, d = (t.height - g) / 2), e.drawImage(t, l, d, f, g, s, a, n, i);
 }
-async function Kp(e, t = 1) {
+async function qp(e, t = 1) {
   const s = e.slotCount === 12 ? 4 : 3, a = e.slotCount === 6 ? 2 : 3, n = s === 4 ? 2240 : 1800, i = 80, o = 148, r = n - o * 2, l = s === 4 ? 32 : 40, d = 36, f = Math.floor((r - l * (s - 1)) / s), g = Math.round(f * 1.38), b = 768, E = b + a * g + (a - 1) * d + 210, C = si[e.theme], _ = document.createElement("canvas");
   _.width = Math.round(n * t), _.height = Math.round(E * t);
   const v = _.getContext("2d");
@@ -9018,13 +9033,13 @@ async function Kp(e, t = 1) {
     const Pe = xe % 2, Me = Math.floor(xe / 2), $e = de + Pe * (oe + ne), we = 414 + Me * (Ee + 24);
     fa(v, $e, we, oe, Ee, 16), v.fillStyle = C.cardBg, v.fill(), v.strokeStyle = C.barTrack, v.lineWidth = 2, v.stroke(), v.fillStyle = C.muted, v.font = '500 24px "PingFang SC", sans-serif', v.fillText(ue.label, $e + 26, we + 42), v.fillStyle = C.ink, v.font = '700 40px "Noto Serif SC", serif', v.fillText(ue.val, $e + 26, we + 90);
   }), v.fillStyle = C.ink, v.font = '700 36px "Noto Serif SC", serif', v.fillText(`甄选特典邮票墙 · ${s}×${a}（${e.slotCount} 幅）`, o, 728);
-  const _e = e.pickedItems.filter((ue) => !(e.privacyMask && ue.isNsfw)).slice(0, e.slotCount), Ie = await Promise.all(_e.map((ue) => Vp(Xe(ue.path)))), me = 16, Le = 104;
+  const _e = e.pickedItems.filter((ue) => !(e.privacyMask && ue.isNsfw)).slice(0, e.slotCount), Ie = await Promise.all(_e.map((ue) => Hp(Xe(ue.path)))), me = 16, Le = 104;
   for (let ue = 0; ue < e.slotCount; ue++) {
     const xe = ue % s, Pe = Math.floor(ue / s), Me = o + xe * (f + l), $e = b + Pe * (g + d);
     fa(v, Me, $e, f, g, 14), v.fillStyle = C.cardBg, v.fill(), v.strokeStyle = C.barTrack, v.lineWidth = 2, v.stroke();
     const we = _e[ue], Ne = Ie[ue];
     if (we && Ne) {
-      v.save(), fa(v, Me + me, $e + me, f - me * 2, g - Le, 8), v.clip(), Hp(v, Ne, Me + me, $e + me, f - me * 2, g - Le), v.restore(), v.fillStyle = C.ink, v.font = '700 28px "Noto Serif SC", serif';
+      v.save(), fa(v, Me + me, $e + me, f - me * 2, g - Le, 8), v.clip(), Kp(v, Ne, Me + me, $e + me, f - me * 2, g - Le), v.restore(), v.fillStyle = C.ink, v.font = '700 28px "Noto Serif SC", serif';
       const h = we.title.length > 11 ? `${we.title.slice(0, 11)}…` : we.title;
       v.fillText(h, Me + me + 4, $e + g - 46), v.fillStyle = C.muted, v.font = '500 21px "PingFang SC", sans-serif', v.fillText(we.character, Me + me + 4, $e + g - 16);
     } else
@@ -9032,8 +9047,8 @@ async function Kp(e, t = 1) {
   }
   return v.fillStyle = C.muted, v.font = '500 28px "Cormorant Garamond", "Noto Serif SC", serif', v.fillText(`BONUS STAMP ALBUM · ${B}`, o, E - 118), _;
 }
-async function qp(e) {
-  const t = await Kp(e, 1);
+async function Gp(e) {
+  const t = await qp(e, 1);
   if (!t) return !1;
   const s = await new Promise((o) => t.toBlob(o, "image/png"));
   if (!s) return !1;
@@ -9048,69 +9063,69 @@ async function qp(e) {
   }
   return !0;
 }
-const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, Xp = { class: "bsa-stats-ring-wrap" }, Yp = {
+const Wp = { class: "bsa-stats bsa-scroll" }, Xp = { class: "bsa-stats-hero" }, Yp = { class: "bsa-stats-ring-wrap" }, Jp = {
   class: "bsa-stats-ring",
   viewBox: "0 0 132 132",
   "aria-hidden": "true"
-}, Jp = ["stroke-dasharray", "stroke-dashoffset"], Zp = { class: "bsa-ring-center" }, Qp = { class: "bsa-ring-pct" }, eg = { class: "bsa-stats-kpis" }, tg = { class: "bsa-kpi" }, sg = { class: "bsa-kpi-val" }, ag = { class: "bsa-kpi" }, ng = { class: "bsa-kpi-val" }, ig = { class: "bsa-kpi" }, og = { class: "bsa-kpi-val" }, rg = { class: "bsa-kpi" }, lg = { class: "bsa-kpi-val" }, cg = { class: "bsa-stats-panel bsa-studio-panel" }, dg = { class: "bsa-studio-head" }, ug = { class: "bsa-panel-title" }, fg = { class: "bsa-studio-grid" }, pg = { class: "bsa-preview-stage" }, gg = { class: "bsa-pl-outer-border" }, hg = { class: "bsa-pl-sheet" }, mg = { class: "bsa-pl-kicker" }, bg = { class: "bsa-pl-title" }, vg = { class: "bsa-pl-date" }, xg = { class: "bsa-pl-summary" }, yg = { class: "bsa-pl-ring-wrap" }, kg = {
+}, Zp = ["stroke-dasharray", "stroke-dashoffset"], Qp = { class: "bsa-ring-center" }, eg = { class: "bsa-ring-pct" }, tg = { class: "bsa-stats-kpis" }, sg = { class: "bsa-kpi" }, ag = { class: "bsa-kpi-val" }, ng = { class: "bsa-kpi" }, ig = { class: "bsa-kpi-val" }, og = { class: "bsa-kpi" }, rg = { class: "bsa-kpi-val" }, lg = { class: "bsa-kpi" }, cg = { class: "bsa-kpi-val" }, dg = { class: "bsa-stats-panel bsa-studio-panel" }, ug = { class: "bsa-studio-head" }, fg = { class: "bsa-panel-title" }, pg = { class: "bsa-studio-grid" }, gg = { class: "bsa-preview-stage" }, hg = { class: "bsa-pl-outer-border" }, mg = { class: "bsa-pl-sheet" }, bg = { class: "bsa-pl-kicker" }, vg = { class: "bsa-pl-title" }, xg = { class: "bsa-pl-date" }, yg = { class: "bsa-pl-summary" }, kg = { class: "bsa-pl-ring-wrap" }, wg = {
   class: "bsa-pl-ring",
   viewBox: "0 0 40 40",
   "aria-hidden": "true"
-}, wg = ["stroke-dasharray", "stroke-dashoffset"], Cg = { class: "bsa-pl-ring-num" }, _g = { class: "bsa-pl-kpis" }, Sg = { class: "bsa-pl-wall-head" }, Tg = { class: "bsa-pl-thumb" }, Ig = ["src", "alt"], Ag = { class: "bsa-pl-cap" }, Eg = { class: "bsa-pl-char" }, Mg = {
+}, Cg = ["stroke-dasharray", "stroke-dashoffset"], _g = { class: "bsa-pl-ring-num" }, Sg = { class: "bsa-pl-kpis" }, Tg = { class: "bsa-pl-wall-head" }, Ig = { class: "bsa-pl-thumb" }, Ag = ["src", "alt"], Eg = { class: "bsa-pl-cap" }, Mg = { class: "bsa-pl-char" }, $g = {
   key: 1,
   class: "bsa-pl-empty"
-}, $g = { class: "bsa-pl-foot" }, Og = { class: "bsa-studio-controls" }, Lg = { class: "bsa-form-row" }, Pg = ["value"], zg = { class: "bsa-form-row" }, Ng = { class: "bsa-chip-row" }, jg = { class: "bsa-form-row" }, Dg = { class: "bsa-chip-row" }, Bg = { class: "bsa-form-row" }, Rg = { class: "bsa-dual-inputs" }, Fg = { class: "bsa-studio-actions" }, Ug = ["disabled"], Vg = {
+}, Og = { class: "bsa-pl-foot" }, Lg = { class: "bsa-studio-controls" }, Pg = { class: "bsa-form-row" }, zg = ["value"], Ng = { class: "bsa-form-row" }, jg = { class: "bsa-chip-row" }, Dg = { class: "bsa-form-row" }, Bg = { class: "bsa-chip-row" }, Rg = { class: "bsa-form-row" }, Fg = { class: "bsa-dual-inputs" }, Ug = { class: "bsa-studio-actions" }, Vg = ["disabled"], Hg = {
   key: 0,
   class: "bsa-picker-drawer"
-}, Hg = { class: "bsa-picker-head" }, Kg = { class: "bsa-picker-filters" }, qg = ["value"], Gg = ["value"], Wg = {
+}, Kg = { class: "bsa-picker-head" }, qg = { class: "bsa-picker-filters" }, Gg = ["value"], Wg = ["value"], Xg = {
   key: 0,
   class: "bsa-picker-grid bsa-scroll"
-}, Xg = ["onClick"], Yg = ["src", "alt"], Jg = {
+}, Yg = ["onClick"], Jg = ["src", "alt"], Zg = {
   key: 0,
   class: "bsa-pick-order"
-}, Zg = { class: "bsa-pick-cap" }, Qg = {
+}, Qg = { class: "bsa-pick-cap" }, eh = {
   key: 1,
   class: "bsa-empty-tip"
-}, eh = { class: "bsa-stats-panel bsa-artbook-panel" }, th = { class: "bsa-studio-head" }, sh = { class: "bsa-panel-title" }, ah = {
+}, th = { class: "bsa-stats-panel bsa-artbook-panel" }, sh = { class: "bsa-studio-head" }, ah = { class: "bsa-panel-title" }, nh = {
   key: 0,
   class: "bsa-artbook-body"
-}, nh = { class: "bsa-artbook-fields" }, ih = { class: "bsa-form-row" }, oh = ["value"], rh = { class: "bsa-form-row" }, lh = { class: "bsa-chip-row" }, ch = { class: "bsa-form-row" }, dh = { class: "bsa-dual-inputs" }, uh = ["placeholder"], fh = { class: "bsa-form-row" }, ph = { class: "bsa-form-label" }, gh = {
+}, ih = { class: "bsa-artbook-fields" }, oh = { class: "bsa-form-row" }, rh = ["value"], lh = { class: "bsa-form-row" }, ch = { class: "bsa-chip-row" }, dh = { class: "bsa-form-row" }, uh = { class: "bsa-dual-inputs" }, fh = ["placeholder"], ph = { class: "bsa-form-row" }, gh = { class: "bsa-form-label" }, hh = {
   key: 0,
   style: { opacity: "0.7" }
-}, hh = {
+}, mh = {
   key: 1,
   style: { opacity: "0.78" }
-}, mh = { class: "bsa-check-row" }, bh = { class: "bsa-studio-actions" }, vh = ["disabled"], xh = {
+}, bh = { class: "bsa-check-row" }, vh = { class: "bsa-studio-actions" }, xh = ["disabled"], yh = {
   key: 0,
   class: "bsa-picker-drawer"
-}, yh = { class: "bsa-picker-head" }, kh = { class: "bsa-picker-quick-actions" }, wh = { class: "bsa-picker-filters" }, Ch = ["value"], _h = {
+}, kh = { class: "bsa-picker-head" }, wh = { class: "bsa-picker-quick-actions" }, Ch = { class: "bsa-picker-filters" }, _h = ["value"], Sh = {
   key: 0,
   class: "bsa-picker-grid bsa-scroll"
-}, Sh = ["onClick"], Th = ["src", "alt"], Ih = ["onClick"], Ah = { class: "bsa-pick-cap" }, Eh = {
+}, Th = ["onClick"], Ih = ["src", "alt"], Ah = ["onClick"], Eh = { class: "bsa-pick-cap" }, Mh = {
   key: 1,
   class: "bsa-empty-tip"
-}, Mh = {
+}, $h = {
   key: 1,
   class: "bsa-empty-tip"
-}, $h = { class: "bsa-stats-columns" }, Oh = { class: "bsa-stats-panel" }, Lh = { class: "bsa-panel-title" }, Ph = {
+}, Oh = { class: "bsa-stats-columns" }, Lh = { class: "bsa-stats-panel" }, Ph = { class: "bsa-panel-title" }, zh = {
   key: 0,
   class: "bsa-cat-bars bsa-scroll"
-}, zh = { class: "bsa-cat-head" }, Nh = { class: "bsa-cat-name" }, jh = {
+}, Nh = { class: "bsa-cat-head" }, jh = { class: "bsa-cat-name" }, Dh = {
   key: 0,
   class: "bsa-nsfw-pill"
-}, Dh = { class: "bsa-cat-num" }, Bh = { class: "bsa-bar-track" }, Rh = {
+}, Bh = { class: "bsa-cat-num" }, Rh = { class: "bsa-bar-track" }, Fh = {
   key: 0,
   class: "bsa-archived-foot"
-}, Fh = {
+}, Uh = {
   key: 1,
   class: "bsa-empty-tip"
-}, Uh = { class: "bsa-stats-panel" }, Vh = { class: "bsa-panel-title" }, Hh = {
+}, Vh = { class: "bsa-stats-panel" }, Hh = { class: "bsa-panel-title" }, Kh = {
   key: 0,
   class: "bsa-char-rank bsa-scroll"
-}, Kh = ["onClick"], qh = { class: "bsa-char-thumb" }, Gh = ["src", "alt"], Wh = { class: "bsa-char-info" }, Xh = { class: "bsa-char-name" }, Yh = { class: "bsa-char-sub" }, Jh = { class: "bsa-char-date" }, Zh = {
+}, qh = ["onClick"], Gh = { class: "bsa-char-thumb" }, Wh = ["src", "alt"], Xh = { class: "bsa-char-info" }, Yh = { class: "bsa-char-name" }, Jh = { class: "bsa-char-sub" }, Zh = { class: "bsa-char-date" }, Qh = {
   key: 1,
   class: "bsa-empty-tip"
-}, Qh = { class: "bsa-stats-panel bsa-backup-panel" }, em = { class: "bsa-backup-row" }, tm = { class: "bsa-backup-text" }, sm = { class: "bsa-panel-title" }, am = { class: "bsa-backup-actions" }, nm = /* @__PURE__ */ sa({
+}, em = { class: "bsa-stats-panel bsa-backup-panel" }, tm = { class: "bsa-backup-row" }, sm = { class: "bsa-backup-text" }, am = { class: "bsa-panel-title" }, nm = { class: "bsa-backup-actions" }, im = /* @__PURE__ */ sa({
   __name: "StatsView",
   props: {
     stats: {},
@@ -9186,7 +9201,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
       v.value = [];
     }
     const H = J(() => {
-      const p = r.value === "__global__" ? null : r.value, u = Up(l.value), { kickerLine: x, mainTitleLine: D } = Hr(
+      const p = r.value === "__global__" ? null : r.value, u = Vp(l.value), { kickerLine: x, mainTitleLine: D } = Hr(
         l.value,
         p,
         f.value,
@@ -9227,7 +9242,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
         P.value = !0;
         try {
           const p = r.value === "__global__" ? null : r.value;
-          await qp({
+          await Gp({
             theme: l.value,
             stats: s.stats,
             character: p,
@@ -9365,7 +9380,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
             const [x, D, U] = se.value.split("-").map(Number);
             x && D && U && (p = new Date(x, D - 1, U).getTime());
           }
-          await Fp({
+          await Up({
             character: L.value,
             bookTitle: ve.value.trim() || `${L.value} · 特典画集`,
             preface: de.value.trim(),
@@ -9387,10 +9402,10 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
       const u = new Date(p);
       return `${u.getFullYear()}.${String(u.getMonth() + 1).padStart(2, "0")}.${String(u.getDate()).padStart(2, "0")}`;
     }
-    return (p, u) => (T(), A("section", Gp, [
-      c("div", Wp, [
-        c("div", Xp, [
-          (T(), A("svg", Yp, [
+    return (p, u) => (T(), A("section", Wp, [
+      c("div", Xp, [
+        c("div", Yp, [
+          (T(), A("svg", Jp, [
             u[24] || (u[24] = c("circle", {
               class: "bsa-ring-bg",
               cx: "66",
@@ -9404,48 +9419,48 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
               r: "54",
               "stroke-dasharray": 2 * Math.PI * 54,
               "stroke-dashoffset": o.value
-            }, null, 8, Jp)
+            }, null, 8, Zp)
           ])),
-          c("div", Zp, [
-            c("strong", Qp, $(e.stats.percent) + "%", 1),
+          c("div", Qp, [
+            c("strong", eg, $(e.stats.percent) + "%", 1),
             u[25] || (u[25] = c("span", { class: "bsa-ring-sub" }, "总图鉴进度", -1))
           ])
         ]),
-        c("div", eg, [
-          c("div", tg, [
+        c("div", tg, [
+          c("div", sg, [
             u[26] || (u[26] = c("span", { class: "bsa-kpi-label" }, "全图鉴已解锁", -1)),
-            c("strong", sg, [
+            c("strong", ag, [
               je($(e.stats.unlockedPresets) + " ", 1),
               c("small", null, "/ " + $(e.stats.totalPresets), 1)
             ])
           ]),
-          c("div", ag, [
+          c("div", ng, [
             u[28] || (u[28] = c("span", { class: "bsa-kpi-label" }, "累计收录画片", -1)),
-            c("strong", ng, [
+            c("strong", ig, [
               je($(e.stats.totalImages) + " ", 1),
               u[27] || (u[27] = c("small", null, "张", -1))
             ])
           ]),
-          c("div", ig, [
+          c("div", og, [
             u[30] || (u[30] = c("span", { class: "bsa-kpi-label" }, "触发过角色数", -1)),
-            c("strong", og, [
+            c("strong", rg, [
               je($(e.stats.characterCount) + " ", 1),
               u[29] || (u[29] = c("small", null, "位", -1))
             ])
           ]),
-          c("div", rg, [
+          c("div", lg, [
             u[31] || (u[31] = c("span", { class: "bsa-kpi-label" }, "已点亮分类", -1)),
-            c("strong", lg, [
+            c("strong", cg, [
               je($(i.value) + " ", 1),
               c("small", null, "/ " + $(n.value.length), 1)
             ])
           ])
         ])
       ]),
-      c("div", cg, [
-        c("div", dg, [
+      c("div", dg, [
+        c("div", ug, [
           c("div", null, [
-            c("h4", ug, [
+            c("h4", fg, [
               R(V, {
                 name: "image",
                 size: 15
@@ -9455,8 +9470,8 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
             u[33] || (u[33] = c("p", { class: "bsa-studio-sub" }, "挑你最爱的特典拼成高清纪念海报，所见即所得。", -1))
           ])
         ]),
-        c("div", fg, [
-          c("div", pg, [
+        c("div", pg, [
+          c("div", gg, [
             c("div", {
               class: Q(["bsa-preview-frame bsa-poster-live", `is-${l.value}`]),
               style: Ut({
@@ -9471,15 +9486,15 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 "--p-card": H.value.pal.cardBg
               })
             }, [
-              c("div", gg, [
-                c("div", hg, [
-                  c("div", mg, $(H.value.kickerLine), 1),
-                  c("div", bg, $(H.value.mainTitleLine), 1),
-                  c("div", vg, "RECORDED ON " + $(H.value.dateText), 1),
+              c("div", hg, [
+                c("div", mg, [
+                  c("div", bg, $(H.value.kickerLine), 1),
+                  c("div", vg, $(H.value.mainTitleLine), 1),
+                  c("div", xg, "RECORDED ON " + $(H.value.dateText), 1),
                   u[35] || (u[35] = c("div", { class: "bsa-pl-rule" }, null, -1)),
-                  c("div", xg, [
-                    c("div", yg, [
-                      (T(), A("svg", kg, [
+                  c("div", yg, [
+                    c("div", kg, [
+                      (T(), A("svg", wg, [
                         u[34] || (u[34] = c("circle", {
                           class: "bsa-pl-ring-bg",
                           cx: "20",
@@ -9493,14 +9508,14 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                           r: "16",
                           "stroke-dasharray": H.value.ringCircumference,
                           "stroke-dashoffset": H.value.ringDashOffset
-                        }, null, 8, wg)
+                        }, null, 8, Cg)
                       ])),
-                      c("div", Cg, [
+                      c("div", _g, [
                         c("strong", null, $(H.value.percent) + "%", 1),
                         c("span", null, $(H.value.scopeLabel), 1)
                       ])
                     ]),
-                    c("div", _g, [
+                    c("div", Sg, [
                       (T(!0), A(re, null, ze(H.value.kpis, (x) => (T(), A("div", {
                         key: x.label,
                         class: "bsa-pl-kpi"
@@ -9510,7 +9525,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                       ]))), 128))
                     ])
                   ]),
-                  c("div", Sg, " 甄选特典邮票墙 · " + $(H.value.cols) + "×" + $(H.value.rows) + "（" + $(d.value) + " 幅） ", 1),
+                  c("div", Tg, " 甄选特典邮票墙 · " + $(H.value.cols) + "×" + $(H.value.rows) + "（" + $(d.value) + " 幅） ", 1),
                   c("div", {
                     class: "bsa-pl-grid",
                     style: Ut({ gridTemplateColumns: `repeat(${H.value.cols}, minmax(0, 1fr))` })
@@ -9520,27 +9535,27 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                       class: "bsa-pl-card"
                     }, [
                       x ? (T(), A(re, { key: 0 }, [
-                        c("div", Tg, [
+                        c("div", Ig, [
                           c("img", {
                             src: F(Xe)(x.path),
                             alt: x.title,
                             loading: "lazy",
                             decoding: "async"
-                          }, null, 8, Ig)
+                          }, null, 8, Ag)
                         ]),
-                        c("div", Ag, $(x.title), 1),
-                        c("div", Eg, $(x.character), 1)
-                      ], 64)) : (T(), A("div", Mg, "虚位以待"))
+                        c("div", Eg, $(x.title), 1),
+                        c("div", Mg, $(x.character), 1)
+                      ], 64)) : (T(), A("div", $g, "虚位以待"))
                     ]))), 128))
                   ], 4),
-                  c("div", $g, "BONUS STAMP ALBUM · " + $(H.value.dateText), 1)
+                  c("div", Og, "BONUS STAMP ALBUM · " + $(H.value.dateText), 1)
                 ])
               ])
             ], 6),
             u[36] || (u[36] = c("p", { class: "bsa-preview-hint" }, "预览为轻量缩略视图 · 导出时按超清原图品质合成 PNG", -1))
           ]),
-          c("div", Og, [
-            c("div", Lg, [
+          c("div", Lg, [
+            c("div", Pg, [
               u[38] || (u[38] = c("label", { class: "bsa-form-label" }, "内容范围", -1)),
               De(c("select", {
                 "onUpdate:modelValue": u[0] || (u[0] = (x) => r.value = x),
@@ -9550,14 +9565,14 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 (T(!0), A(re, null, ze(e.stats.characters, (x) => (T(), A("option", {
                   key: x.name,
                   value: x.name
-                }, " 角色专属：" + $(x.name) + "（" + $(x.totalImages) + " 张） ", 9, Pg))), 128))
+                }, " 角色专属：" + $(x.name) + "（" + $(x.totalImages) + " 张） ", 9, zg))), 128))
               ], 512), [
                 [Ts, r.value]
               ])
             ]),
-            c("div", zg, [
+            c("div", Ng, [
               u[39] || (u[39] = c("label", { class: "bsa-form-label" }, "海报装帧", -1)),
-              c("div", Ng, [
+              c("div", jg, [
                 c("button", {
                   type: "button",
                   class: Q(["bsa-opt-chip", { "is-active": l.value === "royal-post" }]),
@@ -9575,9 +9590,9 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 }, " 黑金典藏 ", 2)
               ])
             ]),
-            c("div", jg, [
+            c("div", Dg, [
               u[40] || (u[40] = c("label", { class: "bsa-form-label" }, "展示数量", -1)),
-              c("div", Dg, [
+              c("div", Bg, [
                 c("button", {
                   type: "button",
                   class: Q(["bsa-opt-chip", { "is-active": d.value === 6 }]),
@@ -9595,9 +9610,9 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 }, " 12 幅（4×3） ", 2)
               ])
             ]),
-            c("div", Bg, [
+            c("div", Rg, [
               u[41] || (u[41] = c("label", { class: "bsa-form-label" }, "主标题与款式副标题（日期自动保留）", -1)),
-              c("div", Rg, [
+              c("div", Fg, [
                 De(c("input", {
                   "onUpdate:modelValue": u[7] || (u[7] = (x) => f.value = x),
                   type: "text",
@@ -9616,7 +9631,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 ])
               ])
             ]),
-            c("div", Fg, [
+            c("div", Ug, [
               c("button", {
                 type: "button",
                 class: "bsa-export-btn",
@@ -9639,12 +9654,12 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                   size: 15
                 }),
                 c("span", null, $(P.value ? "导出高清中…" : "保存高清 PNG 海报"), 1)
-              ], 8, Ug)
+              ], 8, Vg)
             ])
           ])
         ]),
-        b.value ? (T(), A("div", Vg, [
-          c("div", Hg, [
+        b.value ? (T(), A("div", Hg, [
+          c("div", Kg, [
             c("span", null, "点选想要登上纪念海报的特典（按点选顺序排版，不选则默认展示最新 " + $(d.value) + " 幅）", 1),
             v.value.length ? (T(), A("button", {
               key: 0,
@@ -9653,7 +9668,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
               onClick: ie
             }, " 重置自动精选 ")) : G("", !0)
           ]),
-          c("div", Kg, [
+          c("div", qg, [
             r.value === "__global__" && W.value.length > 1 ? De((T(), A("select", {
               key: 0,
               "onUpdate:modelValue": u[10] || (u[10] = (x) => E.value = x),
@@ -9664,7 +9679,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
               (T(!0), A(re, null, ze(W.value, (x) => (T(), A("option", {
                 key: x,
                 value: x
-              }, $(x), 9, qg))), 128))
+              }, $(x), 9, Gg))), 128))
             ], 512)), [
               [Ts, E.value]
             ]) : G("", !0),
@@ -9678,7 +9693,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
               (T(!0), A(re, null, ze(te.value, (x) => (T(), A("option", {
                 key: x,
                 value: x
-              }, $(x), 9, Gg))), 128))
+              }, $(x), 9, Wg))), 128))
             ], 512)), [
               [Ts, C.value]
             ]) : G("", !0),
@@ -9691,7 +9706,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
               [Dt, _.value]
             ])
           ]),
-          B.value.length ? (T(), A("div", Wg, [
+          B.value.length ? (T(), A("div", Xg, [
             (T(!0), A(re, null, ze(B.value, (x) => (T(), A("button", {
               key: x.path,
               type: "button",
@@ -9702,17 +9717,17 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 src: F(Xe)(x.path),
                 alt: x.title,
                 loading: "lazy"
-              }, null, 8, Yg),
-              v.value.includes(x.path) ? (T(), A("span", Jg, $(v.value.indexOf(x.path) + 1), 1)) : G("", !0),
-              c("span", Zg, $(x.title), 1)
-            ], 10, Xg))), 128))
-          ])) : (T(), A("p", Qg, "当前筛选条件下暂无可展示的特典图。"))
+              }, null, 8, Jg),
+              v.value.includes(x.path) ? (T(), A("span", Zg, $(v.value.indexOf(x.path) + 1), 1)) : G("", !0),
+              c("span", Qg, $(x.title), 1)
+            ], 10, Yg))), 128))
+          ])) : (T(), A("p", eh, "当前筛选条件下暂无可展示的特典图。"))
         ])) : G("", !0)
       ]),
-      c("div", eh, [
-        c("div", th, [
+      c("div", th, [
+        c("div", sh, [
           c("div", null, [
-            c("h4", sh, [
+            c("h4", ah, [
               R(V, {
                 name: "book-open",
                 size: 15
@@ -9722,9 +9737,9 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
             u[45] || (u[45] = c("p", { class: "bsa-studio-sub" }, " 含硬壳封面、可掀开的半透明硫酸纸扉页、对开盲盒展页与题记；手机电脑离线双击直接翻阅，平时零占酒馆内存。 ", -1))
           ])
         ]),
-        e.stats.characters.length ? (T(), A("div", ah, [
-          c("div", nh, [
-            c("div", ih, [
+        e.stats.characters.length ? (T(), A("div", nh, [
+          c("div", ih, [
+            c("div", oh, [
               u[46] || (u[46] = c("label", { class: "bsa-form-label" }, "选择角色", -1)),
               De(c("select", {
                 "onUpdate:modelValue": u[13] || (u[13] = (x) => L.value = x),
@@ -9733,14 +9748,14 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 (T(!0), A(re, null, ze(e.stats.characters, (x) => (T(), A("option", {
                   key: x.name,
                   value: x.name
-                }, $(x.name) + "（已解锁 " + $(x.unlockedSlots) + " 款 · " + $(x.totalImages) + " 张） ", 9, oh))), 128))
+                }, $(x.name) + "（已解锁 " + $(x.unlockedSlots) + " 款 · " + $(x.totalImages) + " 张） ", 9, rh))), 128))
               ], 512), [
                 [Ts, L.value]
               ])
             ]),
-            c("div", rh, [
+            c("div", lh, [
               u[47] || (u[47] = c("label", { class: "bsa-form-label" }, "画集装帧风", -1)),
-              c("div", lh, [
+              c("div", ch, [
                 c("button", {
                   type: "button",
                   class: Q(["bsa-opt-chip", { "is-active": ce.value === "monograph" }]),
@@ -9758,15 +9773,15 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 }, " 先锋前卫现代 ", 2)
               ])
             ]),
-            c("div", ch, [
+            c("div", dh, [
               u[48] || (u[48] = c("label", { class: "bsa-form-label" }, "画集书名与扉页寄语", -1)),
-              c("div", dh, [
+              c("div", uh, [
                 De(c("input", {
                   "onUpdate:modelValue": u[17] || (u[17] = (x) => ve.value = x),
                   type: "text",
                   class: "bsa-input",
                   placeholder: `${L.value} · 特典画集`
-                }, null, 8, uh), [
+                }, null, 8, fh), [
                   [Dt, ve.value]
                 ]),
                 De(c("input", {
@@ -9779,10 +9794,10 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 ])
               ])
             ]),
-            c("div", fh, [
-              c("label", ph, [
+            c("div", ph, [
+              c("label", gh, [
                 u[49] || (u[49] = je(" 相识起始日期（优先最早聊天，可手动微调） ", -1)),
-                oe.value ? (T(), A("small", gh, "· 探测中…")) : ne.value ? (T(), A("small", hh, "· " + $(ne.value), 1)) : G("", !0)
+                oe.value ? (T(), A("small", hh, "· 探测中…")) : ne.value ? (T(), A("small", mh, "· " + $(ne.value), 1)) : G("", !0)
               ]),
               De(c("input", {
                 "onUpdate:modelValue": u[19] || (u[19] = (x) => se.value = x),
@@ -9792,7 +9807,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 [Dt, se.value]
               ])
             ]),
-            c("label", mh, [
+            c("label", bh, [
               De(c("input", {
                 "onUpdate:modelValue": u[20] || (u[20] = (x) => Ee.value = x),
                 type: "checkbox"
@@ -9802,7 +9817,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
               u[50] || (u[50] = c("span", null, "包含私密限定画片（默认跳过以防误分享）", -1))
             ])
           ]),
-          c("div", bh, [
+          c("div", vh, [
             c("button", {
               type: "button",
               class: "bsa-export-btn",
@@ -9825,12 +9840,12 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 size: 15
               }),
               c("span", null, $(xe.value ? Pe.value : `导出「${L.value}」精装画集 HTML`), 1)
-            ], 8, vh)
+            ], 8, xh)
           ]),
-          me.value ? (T(), A("div", xh, [
-            c("div", yh, [
+          me.value ? (T(), A("div", yh, [
+            c("div", kh, [
               u[52] || (u[52] = c("span", null, "点击画片可勾选/取消编入画集；点右上角皇冠可指定为精装硬壳封面", -1)),
-              c("div", kh, [
+              c("div", wh, [
                 c("button", {
                   type: "button",
                   class: "bsa-link-btn",
@@ -9847,7 +9862,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 }, $(Le.value !== "all" || ue.value.trim() ? "清空当前" : "清空重挑"), 1)
               ])
             ]),
-            c("div", wh, [
+            c("div", Ch, [
               y.value.length > 1 ? De((T(), A("select", {
                 key: 0,
                 "onUpdate:modelValue": u[22] || (u[22] = (x) => Le.value = x),
@@ -9858,7 +9873,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 (T(!0), A(re, null, ze(y.value, (x) => (T(), A("option", {
                   key: x,
                   value: x
-                }, $(x), 9, Ch))), 128))
+                }, $(x), 9, _h))), 128))
               ], 512)), [
                 [Ts, Le.value]
               ]) : G("", !0),
@@ -9871,7 +9886,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 [Dt, ue.value]
               ])
             ]),
-            I.value.length ? (T(), A("div", _h, [
+            I.value.length ? (T(), A("div", Sh, [
               (T(!0), A(re, null, ze(I.value, (x) => (T(), A("div", {
                 key: x.path,
                 class: Q(["bsa-pick-tile", { "is-picked": !_e.value.has(x.path) }]),
@@ -9881,7 +9896,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                   src: F(Xe)(x.path),
                   alt: x.title,
                   loading: "lazy"
-                }, null, 8, Th),
+                }, null, 8, Ih),
                 c("button", {
                   type: "button",
                   class: Q(["bsa-cover-crown", { "is-cover": h.value === x.path }]),
@@ -9892,85 +9907,85 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                     name: "crown",
                     size: 11
                   })
-                ], 10, Ih),
-                c("span", Ah, $(x.title), 1)
-              ], 10, Sh))), 128))
-            ])) : (T(), A("p", Eh, "当前筛选下没有可编入画集的画片。"))
+                ], 10, Ah),
+                c("span", Eh, $(x.title), 1)
+              ], 10, Th))), 128))
+            ])) : (T(), A("p", Mh, "当前筛选下没有可编入画集的画片。"))
           ])) : G("", !0)
-        ])) : (T(), A("p", Mh, "还没有收集到任何角色的特典盲盒，先去开盒或扫描旧盲盒吧～"))
+        ])) : (T(), A("p", $h, "还没有收集到任何角色的特典盲盒，先去开盒或扫描旧盲盒吧～"))
       ]),
-      c("div", $h, [
-        c("div", Oh, [
-          c("h4", Lh, [
+      c("div", Oh, [
+        c("div", Lh, [
+          c("h4", Ph, [
             R(V, {
               name: "book",
               size: 15
             }),
             u[54] || (u[54] = c("span", null, "各分类解锁进度", -1))
           ]),
-          n.value.length ? (T(), A("div", Ph, [
+          n.value.length ? (T(), A("div", zh, [
             (T(!0), A(re, null, ze(n.value, (x) => (T(), A("div", {
               key: x.id,
               class: "bsa-cat-row"
             }, [
-              c("div", zh, [
-                c("span", Nh, [
+              c("div", Nh, [
+                c("span", jh, [
                   je($(x.name) + " ", 1),
-                  x.isNsfw ? (T(), A("small", jh, "私密")) : G("", !0)
+                  x.isNsfw ? (T(), A("small", Dh, "私密")) : G("", !0)
                 ]),
-                c("span", Dh, $(x.unlocked) + " / " + $(x.total) + "（" + $(x.percent) + "%）", 1)
+                c("span", Bh, $(x.unlocked) + " / " + $(x.total) + "（" + $(x.percent) + "%）", 1)
               ]),
-              c("div", Bh, [
+              c("div", Rh, [
                 c("div", {
                   class: "bsa-bar-fill",
                   style: Ut({ width: `${Math.min(100, x.percent)}%` })
                 }, null, 4)
               ])
             ]))), 128)),
-            e.stats.archivedUnlocked > 0 ? (T(), A("p", Rh, " 另保留 " + $(e.stats.archivedUnlocked) + " 款已从词库移除的历史解锁特典。 ", 1)) : G("", !0)
-          ])) : (T(), A("p", Fh, "尚未读取到本机盲盒词库分类。"))
+            e.stats.archivedUnlocked > 0 ? (T(), A("p", Fh, " 另保留 " + $(e.stats.archivedUnlocked) + " 款已从词库移除的历史解锁特典。 ", 1)) : G("", !0)
+          ])) : (T(), A("p", Uh, "尚未读取到本机盲盒词库分类。"))
         ]),
-        c("div", Uh, [
-          c("h4", Vh, [
+        c("div", Vh, [
+          c("h4", Hh, [
             R(V, {
               name: "users",
               size: 15
             }),
             u[55] || (u[55] = c("span", null, "已触发角色名录（点选直达角色册）", -1))
           ]),
-          e.stats.characters.length ? (T(), A("div", Hh, [
+          e.stats.characters.length ? (T(), A("div", Kh, [
             (T(!0), A(re, null, ze(e.stats.characters, (x) => (T(), A("button", {
               key: x.name,
               type: "button",
               class: "bsa-char-row",
               onClick: (D) => a("select-character", x.name)
             }, [
-              c("div", qh, [
+              c("div", Gh, [
                 x.coverPath ? (T(), A("img", {
                   key: 0,
                   src: F(Xe)(x.coverPath),
                   alt: x.name,
                   class: Q({ "is-blurred": e.privacyMask && x.coverIsNsfw }),
                   loading: "lazy"
-                }, null, 10, Gh)) : (T(), Ds(V, {
+                }, null, 10, Wh)) : (T(), Ds(V, {
                   key: 1,
                   name: "user",
                   size: 16
                 }))
               ]),
-              c("div", Wh, [
-                c("span", Xh, $(x.name), 1),
-                c("span", Yh, "已解锁 " + $(x.unlockedSlots) + " 款 · 共 " + $(x.totalImages) + " 张", 1)
+              c("div", Xh, [
+                c("span", Yh, $(x.name), 1),
+                c("span", Jh, "已解锁 " + $(x.unlockedSlots) + " 款 · 共 " + $(x.totalImages) + " 张", 1)
               ]),
-              c("span", Jh, $(S(x.lastUnlockedAt)), 1)
-            ], 8, Kh))), 128))
-          ])) : (T(), A("p", Zh, "还没有收集到任何角色的特典盲盒。"))
+              c("span", Zh, $(S(x.lastUnlockedAt)), 1)
+            ], 8, qh))), 128))
+          ])) : (T(), A("p", Qh, "还没有收集到任何角色的特典盲盒。"))
         ])
       ]),
-      c("div", Qh, [
-        c("div", em, [
-          c("div", tm, [
-            c("h4", sm, [
+      c("div", em, [
+        c("div", tm, [
+          c("div", sm, [
+            c("h4", am, [
               R(V, {
                 name: "book",
                 size: 15
@@ -9979,7 +9994,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
             ]),
             u[57] || (u[57] = c("p", { class: "bsa-backup-sub" }, " 与「扫描旧盲盒」不同，索引备份会完整保留自选图鉴/角色封面、手动私密遮罩、改名原名与删除记录，换设备 1 秒还原。 ", -1))
           ]),
-          c("div", am, [
+          c("div", nm, [
             c("button", {
               type: "button",
               class: "bsa-export-btn",
@@ -10015,31 +10030,31 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
       ])
     ]));
   }
-}), im = /* @__PURE__ */ na(nm, [["__scopeId", "data-v-12a9d877"]]), om = { class: "bsa-toast-thumb" }, rm = ["src", "alt"], lm = { class: "bsa-toast-info" }, cm = { class: "bsa-toast-kicker" }, dm = { class: "bsa-toast-title" }, um = { class: "bsa-toast-sub" }, fm = { class: "bsa-topbar" }, pm = { class: "bsa-topbar-main" }, gm = { class: "bsa-brand" }, hm = { class: "bsa-brand-emblem" }, mm = { class: "bsa-brand-titles" }, bm = { class: "bsa-brand-row" }, vm = { class: "bsa-brand-edition" }, xm = { class: "bsa-brand-progress" }, ym = { class: "bsa-top-tools" }, km = ["title"], wm = { class: "bsa-hide-sm" }, Cm = { class: "bsa-hide-sm" }, _m = {
+}), om = /* @__PURE__ */ na(im, [["__scopeId", "data-v-12a9d877"]]), rm = { class: "bsa-toast-thumb" }, lm = ["src", "alt"], cm = { class: "bsa-toast-info" }, dm = { class: "bsa-toast-kicker" }, um = { class: "bsa-toast-title" }, fm = { class: "bsa-toast-sub" }, pm = { class: "bsa-topbar" }, gm = { class: "bsa-topbar-main" }, hm = { class: "bsa-brand" }, mm = { class: "bsa-brand-emblem" }, bm = { class: "bsa-brand-titles" }, vm = { class: "bsa-brand-row" }, xm = { class: "bsa-brand-edition" }, ym = { class: "bsa-brand-progress" }, km = { class: "bsa-top-tools" }, wm = ["title"], Cm = { class: "bsa-hide-sm" }, _m = { class: "bsa-hide-sm" }, Sm = {
   key: 0,
   class: "bsa-theme-menu"
-}, Sm = { class: "bsa-theme-menu-head" }, Tm = { key: 0 }, Im = { class: "bsa-theme-options" }, Am = ["onClick"], Em = { class: "bsa-theme-opt-text" }, Mm = ["onClick"], $m = {
+}, Tm = { class: "bsa-theme-menu-head" }, Im = { key: 0 }, Am = { class: "bsa-theme-options" }, Em = ["onClick"], Mm = { class: "bsa-theme-opt-text" }, $m = ["onClick"], Om = {
   class: "bsa-seg-tabs",
   role: "tablist"
-}, Om = ["aria-selected"], Lm = ["aria-selected"], Pm = {
+}, Lm = ["aria-selected"], Pm = ["aria-selected"], zm = {
   key: 2,
   class: "bsa-compat-banner"
-}, zm = {
+}, Nm = {
   key: 3,
   class: "bsa-scan-bar"
-}, Nm = { class: "bsa-book-body" }, jm = {
+}, jm = { class: "bsa-book-body" }, Dm = {
   key: 0,
   class: "bsa-binder-rings",
   "aria-hidden": "true"
-}, Dm = { class: "bsa-book-page" }, Bm = { class: "bsa-tab-pane" }, Rm = { class: "bsa-controls" }, Fm = { class: "bsa-controls-top" }, Um = { class: "bsa-view-switcher" }, Vm = ["value"], Hm = ["value"], Km = { class: "bsa-search-line" }, qm = { class: "bsa-search-box" }, Gm = ["title"], Wm = { class: "bsa-current-char-text" }, Xm = { class: "bsa-cat-section" }, Ym = ["aria-expanded"], Jm = ["onClick"], Zm = { class: "bsa-controls-bottom" }, Qm = { class: "bsa-status-group" }, eb = ["aria-expanded"], tb = {
+}, Bm = { class: "bsa-book-page" }, Rm = { class: "bsa-tab-pane" }, Fm = { class: "bsa-controls" }, Um = { class: "bsa-controls-top" }, Vm = { class: "bsa-view-switcher" }, Hm = ["value"], Km = ["value"], qm = { class: "bsa-search-line" }, Gm = { class: "bsa-search-box" }, Wm = ["title"], Xm = { class: "bsa-current-char-text" }, Ym = { class: "bsa-cat-section" }, Jm = ["aria-expanded"], Zm = ["onClick"], Qm = { class: "bsa-controls-bottom" }, eb = { class: "bsa-status-group" }, tb = ["aria-expanded"], sb = {
   key: 0,
   class: "bsa-sort-menu",
   role: "listbox",
   "aria-label": "排序方式"
-}, sb = ["aria-selected", "onClick"], ab = { class: "bsa-sort-opt-text" }, nb = { class: "bsa-right-tools" }, ib = ["title"], ob = {
+}, ab = ["aria-selected", "onClick"], nb = { class: "bsa-sort-opt-text" }, ib = { class: "bsa-right-tools" }, ob = ["title"], rb = {
   key: 1,
   class: "bsa-empty-stage"
-}, rb = { class: "bsa-empty-badge" }, lb = { key: 0 }, cb = { key: 1 }, db = { class: "bsa-pager" }, ub = ["disabled"], fb = { class: "bsa-page-indicator" }, pb = { class: "bsa-page-jump" }, gb = ["max", "value"], hb = { class: "bsa-page-total" }, mb = ["disabled"], bb = /* @__PURE__ */ sa({
+}, lb = { class: "bsa-empty-badge" }, cb = { key: 0 }, db = { key: 1 }, ub = { class: "bsa-pager" }, fb = ["disabled"], pb = { class: "bsa-page-indicator" }, gb = { class: "bsa-page-jump" }, hb = ["max", "value"], mb = { class: "bsa-page-total" }, bb = ["disabled"], vb = /* @__PURE__ */ sa({
   __name: "App",
   setup(e) {
     const t = [
@@ -10187,7 +10202,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
       }
       C.value = !0, v = new AbortController();
       try {
-        const S = await yu((p) => {
+        const S = await ku((p) => {
           _.value = p;
         }, v.signal);
         S.phase === "cancelled" ? toastr?.info?.(`已停止扫描，本次已补录 ${S.newlyAddedCount} 张历史特典`, "特典集邮册") : S.newlyAddedCount > 0 ? toastr?.success?.(`扫描完成！共发现 ${S.discoveredCount} 张特典，新补录 ${S.newlyAddedCount} 张入册`, "特典集邮册") : toastr?.info?.("扫描完成，历史特典均已全部收录在册", "特典集邮册");
@@ -10232,23 +10247,23 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
             role: "status",
             onClick: X
           }, [
-            c("div", om, [
+            c("div", rm, [
               c("img", {
                 src: F(Xe)(F(w).toast.path),
                 alt: F(w).toast.title,
                 class: Q({ "is-blurred": F(w).prefs.privacyMask && F(w).toast.isNsfw })
-              }, null, 10, rm)
+              }, null, 10, lm)
             ]),
-            c("div", lm, [
-              c("span", cm, [
+            c("div", cm, [
+              c("span", dm, [
                 R(V, {
                   name: "sparkles",
                   size: 12
                 }),
                 je(" " + $(F(w).toast.isNewSlot ? "新特典解锁入册" : "特典已收入集邮册"), 1)
               ]),
-              c("strong", dm, $(F(w).prefs.privacyMask && F(w).toast.isNsfw ? "私密限定特典" : F(w).toast.title), 1),
-              c("small", um, $(F(w).toast.character) + " · 点此翻阅集邮册", 1)
+              c("strong", um, $(F(w).prefs.privacyMask && F(w).toast.isNsfw ? "私密限定特典" : F(w).toast.title), 1),
+              c("small", fm, $(F(w).toast.character) + " · 点此翻阅集邮册", 1)
             ]),
             c("button", {
               type: "button",
@@ -10318,24 +10333,24 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                   "aria-hidden": "true"
                 }, null, -1))
               ], 64)) : G("", !0),
-              De(c("header", fm, [
-                c("div", pm, [
-                  c("div", gm, [
-                    c("div", hm, [
+              De(c("header", pm, [
+                c("div", gm, [
+                  c("div", hm, [
+                    c("div", mm, [
                       R(V, {
                         name: "stamp",
                         size: 18
                       })
                     ]),
-                    c("div", mm, [
-                      c("div", bm, [
+                    c("div", bm, [
+                      c("div", vm, [
                         p[30] || (p[30] = c("h2", { class: "bsa-brand-name" }, "特典集邮册", -1)),
-                        c("span", vm, $(K.value === "royal-post" ? "ROYAL POSTAGE" : K.value === "star-journal" ? "STARLIGHT JOURNAL" : "ARCHIVE EDITION"), 1)
+                        c("span", xm, $(K.value === "royal-post" ? "ROYAL POSTAGE" : K.value === "star-journal" ? "STARLIGHT JOURNAL" : "ARCHIVE EDITION"), 1)
                       ]),
-                      c("div", xm, $(we.value), 1)
+                      c("div", ym, $(we.value), 1)
                     ])
                   ]),
-                  c("div", ym, [
+                  c("div", km, [
                     c("button", {
                       type: "button",
                       class: Q(["bsa-icon-pill", { "is-on": F(w).prefs.privacyMask }]),
@@ -10346,8 +10361,8 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                         name: F(w).prefs.privacyMask ? "lock" : "unlock",
                         size: 14
                       }, null, 8, ["name"]),
-                      c("span", wm, $(F(w).prefs.privacyMask ? "私密遮罩" : "遮罩已关"), 1)
-                    ], 10, km),
+                      c("span", Cm, $(F(w).prefs.privacyMask ? "私密遮罩" : "遮罩已关"), 1)
+                    ], 10, wm),
                     c("button", {
                       type: "button",
                       class: Q(["bsa-icon-pill", { "is-scanning": C.value }]),
@@ -10358,7 +10373,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                         name: "scan",
                         size: 14
                       }),
-                      c("span", Cm, $(C.value ? "停止扫描" : "扫描旧盲盒"), 1)
+                      c("span", _m, $(C.value ? "停止扫描" : "扫描旧盲盒"), 1)
                     ], 2),
                     c("div", {
                       class: "bsa-theme-popover-wrap",
@@ -10379,12 +10394,12 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                         }),
                         p[31] || (p[31] = c("span", { class: "bsa-hide-sm" }, "装帧风格", -1))
                       ]),
-                      g.value ? (T(), A("div", _m, [
-                        c("div", Sm, [
+                      g.value ? (T(), A("div", Sm, [
+                        c("div", Tm, [
                           p[32] || (p[32] = c("span", null, "选择集邮册风格", -1)),
-                          F(w).activeCharacter ? (T(), A("small", Tm, "可为「" + $(F(w).activeCharacter) + "」单独绑定", 1)) : G("", !0)
+                          F(w).activeCharacter ? (T(), A("small", Im, "可为「" + $(F(w).activeCharacter) + "」单独绑定", 1)) : G("", !0)
                         ]),
-                        c("div", Im, [
+                        c("div", Am, [
                           (T(), A(re, null, ze(t, (u) => c("div", {
                             key: u.id,
                             class: Q(["bsa-theme-opt", { "is-active": K.value === u.id }])
@@ -10397,17 +10412,17 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                               c("span", {
                                 class: Q(["bsa-theme-swatch", `bsa-swatch--${u.id}`])
                               }, null, 2),
-                              c("span", Em, [
+                              c("span", Mm, [
                                 c("strong", null, $(u.label), 1),
                                 c("small", null, $(u.badge), 1)
                               ])
-                            ], 8, Am),
+                            ], 8, Em),
                             F(w).activeCharacter ? (T(), A("button", {
                               key: 0,
                               type: "button",
                               class: "bsa-theme-bind-btn",
                               onClick: (x) => I(u.id, !0)
-                            }, " 仅绑此角色 ", 8, Mm)) : G("", !0)
+                            }, " 仅绑此角色 ", 8, $m)) : G("", !0)
                           ], 2)), 64))
                         ]),
                         ae.value ? (T(), A("button", {
@@ -10432,7 +10447,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                     ])
                   ])
                 ]),
-                c("div", $m, [
+                c("div", Om, [
                   c("button", {
                     type: "button",
                     role: "tab",
@@ -10445,7 +10460,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                       size: 14
                     }),
                     p[33] || (p[33] = c("span", null, "集邮册", -1))
-                  ], 10, Om),
+                  ], 10, Lm),
                   c("button", {
                     type: "button",
                     role: "tab",
@@ -10458,19 +10473,19 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                       size: 14
                     }),
                     p[34] || (p[34] = c("span", null, "进度统计与其他", -1))
-                  ], 10, Lm)
+                  ], 10, Pm)
                 ])
               ], 512), [
                 [on, !o.value || F(w).activeTab !== "album"]
               ]),
-              F(w).bridgeConnected ? G("", !0) : (T(), A("div", Pm, [
+              F(w).bridgeConnected ? G("", !0) : (T(), A("div", zm, [
                 R(V, {
                   name: "sparkles",
                   size: 14
                 }),
                 p[35] || (p[35] = c("span", null, " 当前未检测到冬雪版 v0.0.9+ 联动接口（旧版或原版不触发自动联动）。你仍可翻看已保存的本地记录，升级冬雪版至 v0.0.9+ 后将自动同步本机盲盒词库与自动入册。 ", -1))
               ])),
-              C.value && _.value ? (T(), A("div", zm, [
+              C.value && _.value ? (T(), A("div", Nm, [
                 c("span", null, [
                   _.value.phase === "chat" ? (T(), A(re, { key: 0 }, [
                     je("正在快速扫描当前聊天记录…")
@@ -10486,8 +10501,8 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                   onClick: k
                 }, "停止")
               ])) : G("", !0),
-              c("div", Nm, [
-                K.value === "star-journal" ? (T(), A("div", jm, [
+              c("div", jm, [
+                K.value === "star-journal" ? (T(), A("div", Dm, [
                   (T(), A(re, null, ze(6, (u) => c("span", {
                     key: u,
                     class: "bsa-ring-unit"
@@ -10496,11 +10511,11 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                     c("i", { class: "bsa-ring-wire" }, null, -1)
                   ])])), 64))
                 ])) : G("", !0),
-                c("div", Dm, [
-                  De(c("div", Bm, [
-                    De(c("div", Rm, [
-                      c("div", Fm, [
-                        c("div", Um, [
+                c("div", Bm, [
+                  De(c("div", Rm, [
+                    De(c("div", Fm, [
+                      c("div", Um, [
+                        c("div", Vm, [
                           c("button", {
                             type: "button",
                             class: Q(["bsa-pill-btn", { "is-active": !F(w).activeCharacter }]),
@@ -10530,8 +10545,8 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                               (T(!0), A(re, null, ze(Pe.value, (u) => (T(), A("option", {
                                 key: u,
                                 value: u
-                              }, $(u), 9, Hm))), 128))
-                            ], 40, Vm),
+                              }, $(u), 9, Km))), 128))
+                            ], 40, Hm),
                             R(V, {
                               name: "chevron-down",
                               size: 12,
@@ -10539,8 +10554,8 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                             })
                           ], 2)
                         ]),
-                        c("div", Km, [
-                          c("div", qm, [
+                        c("div", qm, [
+                          c("div", Gm, [
                             R(V, {
                               name: "search",
                               size: 13,
@@ -10568,11 +10583,11 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                               class: "bsa-live-dot",
                               "aria-hidden": "true"
                             }, null, -1)),
-                            c("span", Wm, $(xe.value), 1)
-                          ], 10, Gm)) : G("", !0)
+                            c("span", Xm, $(xe.value), 1)
+                          ], 10, Wm)) : G("", !0)
                         ])
                       ]),
-                      c("div", Xm, [
+                      c("div", Ym, [
                         c("div", {
                           class: Q(["bsa-cat-tabs bsa-scroll", { "is-expanded": i.value }])
                         }, [
@@ -10589,7 +10604,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                               size: 12,
                               class: Q(["bsa-cat-chevron", { "is-rotated": i.value }])
                             }, null, 8, ["class"])
-                          ], 10, Ym),
+                          ], 10, Jm),
                           (T(!0), A(re, null, ze(fe.value.slice(1), (u) => (T(), A("button", {
                             key: u.id,
                             type: "button",
@@ -10598,11 +10613,11 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                           }, [
                             c("span", null, $(u.label), 1),
                             c("small", null, $(u.count), 1)
-                          ], 10, Jm))), 128))
+                          ], 10, Zm))), 128))
                         ], 2)
                       ]),
-                      c("div", Zm, [
-                        c("div", Qm, [
+                      c("div", Qm, [
+                        c("div", eb, [
                           !F(w).activeCharacter || F(w).prefs.showLockedInCharacterView ? (T(), A(re, { key: 0 }, [
                             c("button", {
                               type: "button",
@@ -10652,8 +10667,8 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                                 size: 11,
                                 class: Q(["bsa-sort-arrow", { "is-rotated": b.value }])
                               }, null, 8, ["class"])
-                            ], 10, eb),
-                            b.value ? (T(), A("div", tb, [
+                            ], 10, tb),
+                            b.value ? (T(), A("div", sb, [
                               (T(), A(re, null, ze(s, (u) => c("button", {
                                 key: u.id,
                                 type: "button",
@@ -10662,7 +10677,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                                 class: Q(["bsa-sort-opt", { "is-active": L.value === u.id }]),
                                 onClick: (x) => ve(u.id)
                               }, [
-                                c("span", ab, [
+                                c("span", nb, [
                                   c("strong", null, $(u.label), 1),
                                   c("small", null, $(u.desc), 1)
                                 ]),
@@ -10671,11 +10686,11 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                                   name: "check",
                                   size: 13
                                 })) : G("", !0)
-                              ], 10, sb)), 64))
+                              ], 10, ab)), 64))
                             ])) : G("", !0)
                           ])
                         ]),
-                        c("div", nb, [
+                        c("div", ib, [
                           c("button", {
                             type: "button",
                             class: Q(["bsa-layout-btn", { "is-dense": se.value === "grid24" }]),
@@ -10688,7 +10703,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                               size: 13
                             }, null, 8, ["name"]),
                             c("span", null, $(se.value === "grid24" ? "24图库" : "9宫格"), 1)
-                          ], 10, ib),
+                          ], 10, ob),
                           c("button", {
                             type: "button",
                             class: "bsa-fullscreen-btn",
@@ -10714,7 +10729,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                         key: 0,
                         class: Q(["bsa-stamp-grid", `bsa-stamp-grid--${se.value}`])
                       }, [
-                        (T(!0), A(re, null, ze(Ee.value, (u, x) => (T(), Ds(Gu, {
+                        (T(!0), A(re, null, ze(Ee.value, (u, x) => (T(), Ds(Wu, {
                           key: `${u.presetId}-${F(w).activeCharacter ?? "all"}`,
                           item: u,
                           index: (d.value - 1) * ne.value + x,
@@ -10724,14 +10739,14 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                           "active-character": F(w).activeCharacter,
                           onOpen: p[18] || (p[18] = (D) => f.value = D.presetId)
                         }, null, 8, ["item", "index", "theme", "layout-mode", "privacy-mask", "active-character"]))), 128))
-                      ], 2)) : (T(), A("div", ob, [
-                        c("div", rb, [
+                      ], 2)) : (T(), A("div", rb, [
+                        c("div", lb, [
                           R(V, {
                             name: "stamp",
                             size: 30
                           })
                         ]),
-                        F(w).activeCharacter ? (T(), A("h4", lb, "「" + $(F(w).activeCharacter) + "」还没有收录到符合条件的特典", 1)) : (T(), A("h4", cb, "当前筛选下没有匹配的特典盲盒")),
+                        F(w).activeCharacter ? (T(), A("h4", cb, "「" + $(F(w).activeCharacter) + "」还没有收录到符合条件的特典", 1)) : (T(), A("h4", db, "当前筛选下没有匹配的特典盲盒")),
                         c("p", null, [
                           l.value || n.value !== "all" || a.value !== "all" ? (T(), A(re, { key: 0 }, [
                             je(" 试试清空搜索词或切回「全部分类」。 ")
@@ -10741,7 +10756,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                         ])
                       ]))
                     ], 32),
-                    c("footer", db, [
+                    c("footer", ub, [
                       c("button", {
                         type: "button",
                         class: "bsa-page-btn",
@@ -10753,9 +10768,9 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                           size: 16
                         }),
                         p[41] || (p[41] = c("span", null, "上一页", -1))
-                      ], 8, ub),
-                      c("div", fb, [
-                        c("label", pb, [
+                      ], 8, fb),
+                      c("div", pb, [
+                        c("label", gb, [
                           p[42] || (p[42] = c("span", null, "第", -1)),
                           c("input", {
                             class: "bsa-page-input",
@@ -10766,10 +10781,10 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                             value: d.value,
                             "aria-label": "跳转到指定页码",
                             onChange: j
-                          }, null, 40, gb),
+                          }, null, 40, hb),
                           c("span", null, "/ " + $(oe.value) + " 页", 1)
                         ]),
-                        c("span", hb, "共 " + $(de.value.length) + " 款", 1)
+                        c("span", mb, "共 " + $(de.value.length) + " 款", 1)
                       ]),
                       c("button", {
                         type: "button",
@@ -10782,12 +10797,12 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                           name: "chevron-right",
                           size: 16
                         })
-                      ], 8, mb)
+                      ], 8, bb)
                     ])
                   ], 512), [
                     [on, F(w).activeTab === "album"]
                   ]),
-                  F(w).activeTab === "stats" ? (T(), Ds(im, {
+                  F(w).activeTab === "stats" ? (T(), Ds(om, {
                     key: 0,
                     stats: Y.value,
                     "all-global-items": ie.value,
@@ -10804,7 +10819,7 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
                 ])
               ])
             ], 2),
-            R(Pp, {
+            R(zp, {
               item: ue.value,
               theme: K.value,
               "active-character": F(w).activeCharacter,
@@ -10823,8 +10838,8 @@ const Gp = { class: "bsa-stats bsa-scroll" }, Wp = { class: "bsa-stats-hero" }, 
       })
     ], 2));
   }
-}), vb = /* @__PURE__ */ na(bb, [["__scopeId", "data-v-03297ebb"]]), oo = "bsa-extensions-menu-item";
-function xb() {
+}), xb = /* @__PURE__ */ na(vb, [["__scopeId", "data-v-03297ebb"]]), oo = "bsa-extensions-menu-item";
+function yb() {
   const e = () => {
     const s = document.getElementById("extensionsMenu");
     if (!s) return !1;
@@ -10844,7 +10859,7 @@ function xb() {
   });
   t.observe(document.body, { childList: !0, subtree: !0 }), setTimeout(() => t.disconnect(), 3e4);
 }
-const ro = "bsa-app-host", yb = {
+const ro = "bsa-app-host", kb = {
   "font-family": "'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei',system-ui,sans-serif",
   "font-size": "14px",
   "font-weight": "400",
@@ -10856,7 +10871,7 @@ const ro = "bsa-app-host", yb = {
   color: "#2b2118",
   direction: "ltr"
 };
-function kb() {
+function wb() {
   const e = "./index.css", t = new URL(
     /* @vite-ignore */
     e,
@@ -10864,18 +10879,18 @@ function kb() {
   );
   return t.searchParams.set("ver", "0.0.3"), t.href;
 }
-function wb() {
+function Cb() {
   let e = document.getElementById(ro);
   e || (e = document.createElement("div"), e.id = ro, document.body.appendChild(e)), e.style.setProperty("display", "contents", "important");
-  for (const [i, o] of Object.entries(yb))
+  for (const [i, o] of Object.entries(kb))
     e.style.setProperty(i, o, "important");
   const t = e.shadowRoot ?? e.attachShadow({ mode: "open" });
   t.textContent = "";
   const s = document.createElement("link");
-  s.rel = "stylesheet", s.href = kb(), t.appendChild(s);
+  s.rel = "stylesheet", s.href = wb(), t.appendChild(s);
   const a = document.createElement("div");
   t.appendChild(a);
-  const n = Sd(vb);
+  const n = Sd(xb);
   n.mount(a), window.addEventListener(
     "pagehide",
     () => {
@@ -10903,7 +10918,7 @@ async function Kr(e = 0) {
   }, 500);
 }
 function lo() {
-  wb(), xb(), Kr();
+  Cb(), yb(), Kr();
 }
 document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", lo, { once: !0 }) : lo();
 //# sourceMappingURL=index.js.map

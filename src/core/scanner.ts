@@ -62,6 +62,29 @@ export function extractArtistNameFromMeta(meta: unknown): string {
   return typeof artist.name === 'string' ? artist.name.trim() : '';
 }
 
+/**
+ * 组装画师串的「整串内容」（正面画师串 + 质量词 + 负面提示词）：
+ * - 仅在图片确实使用了画师串（存在 artist.name 或 artist.prompt）时生成；
+ * - 兼容所有已生成的历史图侧写 JSON（柏宝绘一直同步落盘 artist.prompt、params.quality 与 negative）。
+ */
+export function formatArtistBundleFromMeta(meta: BonusGenerationMetaLike | null | undefined): string {
+  if (!meta || typeof meta !== 'object') return '';
+  const artist = meta.artist;
+  if (!artist || typeof artist !== 'object') return '';
+  const name = typeof artist.name === 'string' ? artist.name.trim() : '';
+  const positive = typeof artist.prompt === 'string' ? artist.prompt.trim() : '';
+  if (!name && !positive) return '';
+
+  const quality = typeof meta.params?.quality === 'string' ? meta.params.quality.trim() : '';
+  const negative = typeof meta.negative === 'string' ? meta.negative.trim() : '';
+
+  const sections: string[] = [];
+  if (positive) sections.push(`【正面】\n${positive}`);
+  if (quality) sections.push(`【质量词】\n${quality}`);
+  if (negative) sections.push(`【负面】\n${negative}`);
+  return sections.join('\n\n');
+}
+
 /** 按需读取单张图片的侧写出图元信息（画师串名称+正文、模型、尺寸、Vibe、采样），带会话内缓存 */
 export async function fetchImageSidecarMeta(imagePath: string): Promise<BonusGenerationMetaLike | null> {
   const norm = normalizeImagePath(imagePath);
