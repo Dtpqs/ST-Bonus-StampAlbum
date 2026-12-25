@@ -11,6 +11,7 @@ import {
 import type {
   AlbumLayoutMode,
   AlbumPrefs,
+  AlbumSortMode,
   AlbumThemeId,
   BonusTagMeta,
   DisplayStampItem,
@@ -26,6 +27,7 @@ import type {
 export const ALBUM_DATA_FILENAME = 'bonus_stamp_album_v1.json';
 const PREFS_SETTINGS_KEY = 'bonus_stamp_album';
 const LOCAL_CACHE_KEY = 'bsa_stamp_album_cache_v1';
+const MAX_TOMBSTONES = 5000;
 
 export interface CollectBonusInput {
   path: string;
@@ -36,6 +38,7 @@ export interface CollectBonusInput {
   floor: number | null;
   chatId: string | null;
   unlockedAt: number;
+  artistName?: string;
   categoryIsNsfw?: boolean;
 }
 
@@ -101,6 +104,7 @@ function defaultPrefs(): AlbumPrefs {
   return {
     theme: 'royal-post',
     layoutMode: 'grid9',
+    sortMode: 'asc',
     privacyMask: true,
     showUnlockToast: true,
     showLockedInCharacterView: false,
@@ -113,6 +117,7 @@ function emptyAlbumData(): StampAlbumData {
     v: 1,
     updatedAt: 0,
     slots: {},
+    removedPaths: {},
   };
 }
 
@@ -150,6 +155,8 @@ export const albumState = reactive<{
 });
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let persistPromise: Promise<boolean> | null = null;
+let persistDirty = false;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let toastSeq = 0;
 let onDataMutatedHook: (() => void) | null = null;
@@ -198,6 +205,10 @@ function isValidLayoutMode(v: unknown): v is AlbumLayoutMode {
   return v === 'grid9' || v === 'grid24';
 }
 
+function isValidSortMode(v: unknown): v is AlbumSortMode {
+  return v === 'asc' || v === 'desc' || v === 'newest' || v === 'oldest';
+}
+
 export function loadPrefsFromST(): void {
   const ctx = getSTContext();
   const raw = ctx?.extensionSettings?.[PREFS_SETTINGS_KEY] as Partial<AlbumPrefs> | undefined;
@@ -205,6 +216,7 @@ export function loadPrefsFromST(): void {
   if (raw && typeof raw === 'object') {
     if (isValidTheme(raw.theme)) base.theme = raw.theme;
     if (isValidLayoutMode(raw.layoutMode)) base.layoutMode = raw.layoutMode;
+    if (isValidSortMode(raw.sortMode)) base.sortMode = raw.sortMode;
     if (typeof raw.privacyMask === 'boolean') base.privacyMask = raw.privacyMask;
     if (typeof raw.showUnlockToast === 'boolean') base.showUnlockToast = raw.showUnlockToast;
     if (typeof raw.showLockedInCharacterView === 'boolean') {
@@ -225,6 +237,7 @@ export function savePrefsToST(): void {
   ctx.extensionSettings[PREFS_SETTINGS_KEY] = {
     theme: albumState.prefs.theme,
     layoutMode: albumState.prefs.layoutMode,
+    sortMode: albumState.prefs.sortMode,
     privacyMask: albumState.prefs.privacyMask,
     showUnlockToast: albumState.prefs.showUnlockToast,
     showLockedInCharacterView: albumState.prefs.showLockedInCharacterView,
@@ -237,6 +250,12 @@ export function toggleLayoutMode(): AlbumLayoutMode {
   albumState.prefs.layoutMode = albumState.prefs.layoutMode === 'grid24' ? 'grid9' : 'grid24';
   savePrefsToST();
   return albumState.prefs.layoutMode;
+}
+
+export function setSortMode(mode: AlbumSortMode): AlbumSortMode {
+  albumState.prefs.sortMode = isValidSortMode(mode) ? mode : 'asc';
+  savePrefsToST();
+  return albumState.prefs.sortMode;
 }
 
 export function effectiveThemeFor(character: string | null): AlbumThemeId {
@@ -265,6 +284,7 @@ function sanitizeImageRecord(raw: unknown): StampImageRecord | null {
   const r = raw as Partial<StampImageRecord>;
   const path = normalizeImagePath(typeof r.path === 'string' ? r.path : '');
   if (!path) return null;
+  const artistName = typeof r.artistName === 'string' && r.artistName.trim() ? r.artistName.trim() : '';
   return {
     id: typeof r.id === 'string' && r.id ? r.id : `img_${stableHash(path)}`,
     path,
@@ -276,13 +296,80 @@ function sanitizeImageRecord(raw: unknown): StampImageRecord | null {
     floor: typeof r.floor === 'number' && Number.isInteger(r.floor) ? r.floor : null,
     chatId: typeof r.chatId === 'string' ? r.chatId : null,
     unlockedAt: typeof r.unlockedAt === 'number' && Number.isFinite(r.unlockedAt) ? r.unlockedAt : 0,
+    ...(artistName ? { artistName } : {}),
     ...(typeof r.manualNsfw === 'boolean' ? { manualNsfw: r.manualNsfw } : {}),
   };
+}
+
+function sanitizeRemovedPaths(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object') return {};
+  const entries: Array<[string, number]> = [];
+  const map = new Map<string, number>();
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const norm = normalizeImagePath(k);
+    const ts = typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
+    if (!norm || !ts) continue;
+    const prev = map.get(norm) ?? 0;
+    if (ts > prev) map.set(norm, ts);
+  }
+  for (const pair of map.entries()) entries.push(pair);
+  if (entries.length > MAX_TOMBSTONES) {
+    entries.sort((a, b) => b[1] - a[1]);
+    entries.length = MAX_TOMBSTONES;
+  }
+  const out: Record<string, number> = {};
+  for (const [p, ts] of entries) out[p] = ts;
+  return out;
+}
+
+function isTombstoned(removedPaths: Record<string, number> | undefined, normPath: string, unlockedAt = 0): boolean {
+  if (!removedPaths || !normPath) return false;
+  const deletedAt = removedPaths[normPath];
+  return typeof deletedAt === 'number' && deletedAt > 0 && deletedAt >= unlockedAt;
+}
+
+export function isImagePathRemoved(rawPath: string, unlockedAt = 0): boolean {
+  const norm = normalizeImagePath(rawPath);
+  return isTombstoned(albumState.data.removedPaths, norm, unlockedAt);
+}
+
+function ensureRemovedPathsMap(): Record<string, number> {
+  if (!albumState.data.removedPaths || typeof albumState.data.removedPaths !== 'object') {
+    albumState.data.removedPaths = {};
+  }
+  return albumState.data.removedPaths;
+}
+
+function pruneTombstonesIfNeeded(map: Record<string, number>): void {
+  const keys = Object.keys(map);
+  if (keys.length <= MAX_TOMBSTONES) return;
+  const sorted = keys.map(k => [k, map[k]] as const).sort((a, b) => b[1] - a[1]);
+  for (let i = MAX_TOMBSTONES; i < sorted.length; i++) {
+    delete map[sorted[i][0]];
+  }
+}
+
+function recomputeSlotAfterImagesChange(slot: StampSlotRecord): void {
+  slot.images.sort((a, b) => a.unlockedAt - b.unlockedAt);
+  const validPaths = new Set(slot.images.map(i => i.path));
+  if (!validPaths.has(slot.globalCoverPath)) {
+    slot.globalCoverPath = slot.images[slot.images.length - 1].path;
+  }
+  for (const [ch, p] of Object.entries(slot.characterCovers)) {
+    if (!validPaths.has(p)) {
+      const nextForChar = [...slot.images].reverse().find(i => i.character === ch);
+      if (nextForChar) slot.characterCovers[ch] = nextForChar.path;
+      else delete slot.characterCovers[ch];
+    }
+  }
+  slot.firstUnlockedAt = slot.images[0].unlockedAt;
+  slot.lastUnlockedAt = slot.images[slot.images.length - 1].unlockedAt;
 }
 
 export function sanitizeAlbumData(raw: unknown): StampAlbumData {
   if (!raw || typeof raw !== 'object') return emptyAlbumData();
   const obj = raw as Partial<StampAlbumData>;
+  const removedPaths = sanitizeRemovedPaths(obj.removedPaths);
   const slots: Record<string, StampSlotRecord> = {};
   if (obj.slots && typeof obj.slots === 'object') {
     for (const [key, val] of Object.entries(obj.slots)) {
@@ -294,6 +381,7 @@ export function sanitizeAlbumData(raw: unknown): StampAlbumData {
         for (const item of s.images) {
           const clean = sanitizeImageRecord(item);
           if (!clean || seenPath.has(clean.path)) continue;
+          if (isTombstoned(removedPaths, clean.path, clean.unlockedAt)) continue;
           seenPath.add(clean.path);
           images.push(clean);
         }
@@ -320,11 +408,11 @@ export function sanitizeAlbumData(raw: unknown): StampAlbumData {
             : '画报媒介',
         firstUnlockedAt:
           typeof s.firstUnlockedAt === 'number' && s.firstUnlockedAt > 0
-            ? s.firstUnlockedAt
+            ? Math.min(s.firstUnlockedAt, images[0].unlockedAt || s.firstUnlockedAt)
             : images[0].unlockedAt,
         lastUnlockedAt:
           typeof s.lastUnlockedAt === 'number' && s.lastUnlockedAt > 0
-            ? s.lastUnlockedAt
+            ? Math.max(s.lastUnlockedAt, images[images.length - 1].unlockedAt)
             : images[images.length - 1].unlockedAt,
         globalCoverPath,
         characterCovers: charCovers,
@@ -337,37 +425,79 @@ export function sanitizeAlbumData(raw: unknown): StampAlbumData {
     v: 1,
     updatedAt: typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) ? obj.updatedAt : 0,
     slots,
+    removedPaths,
   };
 }
 
-/** 合并两份索引（用于服务端文件与 localStorage 镜像无损合并） */
+/**
+ * 带删除墓碑的 LWW 合并（用于服务端文件与 localStorage 镜像合并）：
+ * 任一侧记录了更新的删除墓碑时，另一侧旧缓存里的失效图绝不会被重新并回。
+ */
 export function mergeAlbumData(primary: StampAlbumData, secondary: StampAlbumData): StampAlbumData {
-  const out = sanitizeAlbumData(primary);
+  const pri = sanitizeAlbumData(primary);
   const sec = sanitizeAlbumData(secondary);
+
+  const mergedRemoved: Record<string, number> = { ...(pri.removedPaths ?? {}) };
+  for (const [p, ts] of Object.entries(sec.removedPaths ?? {})) {
+    if (!mergedRemoved[p] || ts > mergedRemoved[p]) {
+      mergedRemoved[p] = ts;
+    }
+  }
+  pruneTombstonesIfNeeded(mergedRemoved);
+
+  const out: StampAlbumData = {
+    v: 1,
+    updatedAt: Math.max(pri.updatedAt, sec.updatedAt),
+    slots: {},
+    removedPaths: mergedRemoved,
+  };
+
+  // 先过一遍 primary 的 slots，剔除已被 secondary 墓碑删除的图片
+  for (const [key, slot] of Object.entries(pri.slots)) {
+    const kept = slot.images.filter(img => !isTombstoned(mergedRemoved, img.path, img.unlockedAt));
+    if (!kept.length) continue;
+    const cloned: StampSlotRecord = {
+      ...slot,
+      characterCovers: { ...slot.characterCovers },
+      images: kept,
+    };
+    recomputeSlotAfterImagesChange(cloned);
+    out.slots[key] = cloned;
+  }
+
+  // 再合并 secondary 的 slots，同样严格尊重 mergedRemoved 墓碑
   for (const [key, secSlot] of Object.entries(sec.slots)) {
+    const validSecImages = secSlot.images.filter(img => !isTombstoned(mergedRemoved, img.path, img.unlockedAt));
+    if (!validSecImages.length) continue;
     const existing = out.slots[key];
     if (!existing) {
-      out.slots[key] = secSlot;
+      const cloned: StampSlotRecord = {
+        ...secSlot,
+        characterCovers: { ...secSlot.characterCovers },
+        images: validSecImages,
+      };
+      recomputeSlotAfterImagesChange(cloned);
+      out.slots[key] = cloned;
       continue;
     }
-    const existingPaths = new Set(existing.images.map(i => i.path));
-    for (const img of secSlot.images) {
-      if (!existingPaths.has(img.path)) {
+    const existingByPath = new Map(existing.images.map(i => [i.path, i]));
+    for (const img of validSecImages) {
+      const hit = existingByPath.get(img.path);
+      if (!hit) {
         existing.images.push(img);
-        existingPaths.add(img.path);
+        existingByPath.set(img.path, img);
+      } else if (!hit.artistName && img.artistName) {
+        hit.artistName = img.artistName;
       }
     }
-    existing.images.sort((a, b) => a.unlockedAt - b.unlockedAt);
-    existing.firstUnlockedAt = Math.min(existing.firstUnlockedAt || Infinity, secSlot.firstUnlockedAt || Infinity);
-    if (!Number.isFinite(existing.firstUnlockedAt)) existing.firstUnlockedAt = 0;
-    existing.lastUnlockedAt = Math.max(existing.lastUnlockedAt, secSlot.lastUnlockedAt);
     for (const [ch, p] of Object.entries(secSlot.characterCovers)) {
-      if (!existing.characterCovers[ch] && existingPaths.has(p)) {
+      if (!existing.characterCovers[ch] && existingByPath.has(p)) {
         existing.characterCovers[ch] = p;
       }
     }
+    recomputeSlotAfterImagesChange(existing);
   }
-  out.updatedAt = Math.max(out.updatedAt, sec.updatedAt);
+
   return out;
 }
 
@@ -397,19 +527,33 @@ export async function hydrateAlbumStore(): Promise<void> {
   const remoteRaw = await fetchUserFileJson<StampAlbumData>(ALBUM_DATA_FILENAME);
   const remote = remoteRaw ? sanitizeAlbumData(remoteRaw) : null;
 
+  let shouldSyncBackToRemote = false;
   if (remote && local) {
-    // 谁更新时间更晚谁做主（保留最新封面选择），再把另一侧独有的图片补并进来
-    albumState.data = remote.updatedAt >= local.updatedAt ? mergeAlbumData(remote, local) : mergeAlbumData(local, remote);
+    // 谁更新时间更晚谁做主（保留最新封面选择），再把另一侧独有的未删图片补并进来
+    const merged =
+      remote.updatedAt >= local.updatedAt ? mergeAlbumData(remote, local) : mergeAlbumData(local, remote);
+    albumState.data = merged;
+    if (local.updatedAt > remote.updatedAt) {
+      shouldSyncBackToRemote = true;
+    } else {
+      const remoteTombCount = Object.keys(remote.removedPaths ?? {}).length;
+      const mergedTombCount = Object.keys(merged.removedPaths ?? {}).length;
+      if (mergedTombCount > remoteTombCount) shouldSyncBackToRemote = true;
+    }
   } else if (remote) {
     albumState.data = remote;
   } else if (local) {
     albumState.data = local;
+    shouldSyncBackToRemote = Object.keys(local.slots).length > 0 || Object.keys(local.removedPaths ?? {}).length > 0;
   } else {
     albumState.data = emptyAlbumData();
   }
   writeLocalCache(albumState.data);
   albumState.hydrated = true;
   onDataMutatedHook?.();
+  if (shouldSyncBackToRemote) {
+    void flushPersistAlbumData();
+  }
 }
 
 export function schedulePersistAlbumData(): void {
@@ -423,19 +567,42 @@ export function schedulePersistAlbumData(): void {
   }, 500);
 }
 
+/**
+ * 串行持久化到服务端独立 JSON，带脏标记合并：
+ * 连续快速删除/修改时保证最后一次最新快照必然落盘，绝不发生旧请求覆盖新删除。
+ */
 export async function flushPersistAlbumData(): Promise<boolean> {
-  albumState.saving = true;
-  try {
-    writeLocalCache(albumState.data);
-    return await uploadUserFileJson(ALBUM_DATA_FILENAME, albumState.data);
-  } finally {
-    albumState.saving = false;
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
   }
+  writeLocalCache(albumState.data);
+  if (persistPromise) {
+    persistDirty = true;
+    return await persistPromise;
+  }
+  const run = async (): Promise<boolean> => {
+    albumState.saving = true;
+    let lastOk = true;
+    try {
+      do {
+        persistDirty = false;
+        writeLocalCache(albumState.data);
+        lastOk = await uploadUserFileJson(ALBUM_DATA_FILENAME, albumState.data);
+      } while (persistDirty);
+      return lastOk;
+    } finally {
+      albumState.saving = false;
+      persistPromise = null;
+    }
+  };
+  persistPromise = run();
+  return await persistPromise;
 }
 
 export function collectBonusEntry(
   input: CollectBonusInput,
-  options: { persist?: boolean; notifyToast?: boolean } = {},
+  options: { persist?: boolean; notifyToast?: boolean; respectTombstone?: boolean } = {},
 ): CollectBonusResult {
   const path = normalizeImagePath(input.path);
   const slotKey = resolveSlotKey(input.bonus);
@@ -444,6 +611,15 @@ export function collectBonusEntry(
 
   if (!path) {
     return { added: false, isNewSlot: false, slotKey, title, character, path: '' };
+  }
+
+  const unlockedAt = input.unlockedAt || Date.now();
+  const removedMap = albumState.data.removedPaths;
+  if (options.respectTombstone !== false && isTombstoned(removedMap, path, unlockedAt)) {
+    return { added: false, isNewSlot: false, slotKey, title, character, path };
+  }
+  if (removedMap && path in removedMap && (options.respectTombstone === false || unlockedAt > removedMap[path])) {
+    delete removedMap[path];
   }
 
   let slot = albumState.data.slots[slotKey];
@@ -478,7 +654,13 @@ export function collectBonusEntry(
     albumState.data.slots[slotKey] = slot;
   }
 
-  if (slot.images.some(img => img.path === path)) {
+  const existingImg = slot.images.find(img => img.path === path);
+  const cleanArtistName = typeof input.artistName === 'string' ? input.artistName.trim() : '';
+  if (existingImg) {
+    if (!existingImg.artistName && cleanArtistName) {
+      existingImg.artistName = cleanArtistName;
+      if (options.persist !== false) schedulePersistAlbumData();
+    }
     return { added: false, isNewSlot: false, slotKey, title: slot.originalTitle, character, path };
   }
 
@@ -492,7 +674,8 @@ export function collectBonusEntry(
     seed: input.seed ?? null,
     floor: input.floor ?? null,
     chatId: input.chatId ?? null,
-    unlockedAt: input.unlockedAt || Date.now(),
+    unlockedAt,
+    ...(cleanArtistName ? { artistName: cleanArtistName } : {}),
   };
 
   slot.images.push(record);
@@ -571,34 +754,183 @@ export function setImageManualNsfw(presetId: string, imagePath: string, value: b
   return true;
 }
 
-/** 删除单张已失效或不需要的图片链路（若全删空则撤销该槽位解锁态） */
-export function removeStampImage(presetId: string, imagePath: string): boolean {
+/** 回填单张历史已入册图片的画师串名称缓存（懒读侧写后静默补全，下次免请求） */
+export function patchImageArtistName(presetId: string, imagePath: string, artistName: string): boolean {
+  const clean = artistName.trim();
+  if (!clean) return false;
   const slot = albumState.data.slots[presetId];
   const norm = normalizeImagePath(imagePath);
-  if (!slot) return false;
+  const img = slot?.images.find(i => i.path === norm);
+  if (!img || img.artistName === clean) return false;
+  img.artistName = clean;
+  schedulePersistAlbumData();
+  return true;
+}
+
+/** 导出当前集邮册完整索引 JSON（含所有封面选择、私密标记、原名快照与墓碑） */
+export function exportAlbumBackupJson(): string {
+  const clean = sanitizeAlbumData(albumState.data);
+  return JSON.stringify(clean, null, 2);
+}
+
+/** 导入集邮册索引 JSON 备份：以备份中的封面/标记/原名/墓碑为优先，无损并入本机新增图片并立即落盘 */
+export function importAlbumBackupJson(rawText: string): {
+  ok: boolean;
+  slotsCount: number;
+  imagesCount: number;
+  error?: string;
+} {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return { ok: false, slotsCount: 0, imagesCount: 0, error: '备份文件不是有效的 JSON 格式' };
+  }
+  if (!parsed || typeof parsed !== 'object' || typeof (parsed as { slots?: unknown }).slots !== 'object') {
+    return { ok: false, slotsCount: 0, imagesCount: 0, error: '备份文件缺少集邮册索引数据结构（slots）' };
+  }
+  const imported = sanitizeAlbumData(parsed);
+  const merged = mergeAlbumData(imported, albumState.data);
+  merged.updatedAt = Date.now();
+  albumState.data = merged;
+  writeLocalCache(albumState.data);
+  onDataMutatedHook?.();
+  void flushPersistAlbumData();
+
+  const slotsCount = Object.keys(merged.slots).length;
+  const imagesCount = Object.values(merged.slots).reduce((sum, s) => sum + s.images.length, 0);
+  return { ok: true, slotsCount, imagesCount };
+}
+
+/** 记录路径删除墓碑（哪怕当前不在 slots 中，也阻止旧聊天破指针反复扫回；已存在墓碑时不重复刷时间戳） */
+export function recordRemovedPaths(
+  rawPaths: Iterable<string>,
+  options: { persist?: boolean; immediate?: boolean } = {},
+): number {
+  const map = ensureRemovedPathsMap();
+  const now = Date.now();
+  let added = 0;
+  for (const raw of rawPaths) {
+    const norm = normalizeImagePath(raw);
+    if (!norm) continue;
+    if (!map[norm]) {
+      map[norm] = now;
+      added += 1;
+    }
+  }
+  if (added > 0) {
+    pruneTombstonesIfNeeded(map);
+    albumState.data.updatedAt = Date.now();
+    writeLocalCache(albumState.data);
+    onDataMutatedHook?.();
+    if (options.persist !== false) {
+      if (options.immediate !== false) void flushPersistAlbumData();
+      else schedulePersistAlbumData();
+    }
+  }
+  return added;
+}
+
+/** 删除单张已失效或不需要的图片链路（同步写删除墓碑并立即落盘，防止反复复活） */
+export function removeStampImage(
+  presetId: string,
+  imagePath: string,
+  options: { persist?: boolean; immediate?: boolean } = {},
+): boolean {
+  const slot = albumState.data.slots[presetId];
+  const norm = normalizeImagePath(imagePath);
+  if (!slot || !norm) return false;
   const idx = slot.images.findIndex(i => i.path === norm);
   if (idx < 0) return false;
   const removed = slot.images[idx];
   slot.images.splice(idx, 1);
 
+  const removedMap = ensureRemovedPathsMap();
+  removedMap[norm] = Math.max(Date.now(), (removed.unlockedAt || 0) + 1);
+  pruneTombstonesIfNeeded(removedMap);
+
   if (slot.images.length === 0) {
     delete albumState.data.slots[presetId];
-    schedulePersistAlbumData();
-    return true;
+  } else {
+    recomputeSlotAfterImagesChange(slot);
   }
 
-  if (slot.globalCoverPath === norm) {
-    slot.globalCoverPath = slot.images[slot.images.length - 1].path;
+  albumState.data.updatedAt = Date.now();
+  writeLocalCache(albumState.data);
+  onDataMutatedHook?.();
+  if (options.persist !== false) {
+    if (options.immediate !== false) void flushPersistAlbumData();
+    else schedulePersistAlbumData();
   }
-  if (slot.characterCovers[removed.character] === norm) {
-    const nextForChar = [...slot.images].reverse().find(i => i.character === removed.character);
-    if (nextForChar) slot.characterCovers[removed.character] = nextForChar.path;
-    else delete slot.characterCovers[removed.character];
-  }
-  slot.firstUnlockedAt = slot.images[0].unlockedAt;
-  slot.lastUnlockedAt = slot.images[slot.images.length - 1].unlockedAt;
-  schedulePersistAlbumData();
   return true;
+}
+
+/**
+ * 按图片路径批量同步清理（供柏宝绘删图广播、打开时目录 404 对账、看图 404 自愈共用）。
+ * - 默认仅对实际存在于集邮册 slots 中的特典图片写墓碑并落盘，避免柏宝绘删除普通正文/绘台图时误写无关墓碑或触发多余上传；
+ * - 显式传入 recordUnknownTombstones: true 时，未入册目标也会记入墓碑。
+ */
+export function removeStampImagesByPaths(
+  rawPaths: Iterable<string>,
+  options: { persist?: boolean; immediate?: boolean; recordUnknownTombstones?: boolean } = {},
+): number {
+  const targetSet = new Set<string>();
+  for (const raw of rawPaths) {
+    const norm = normalizeImagePath(raw);
+    if (norm) targetSet.add(norm);
+  }
+  if (!targetSet.size) return 0;
+
+  const removedMap = ensureRemovedPathsMap();
+  const now = Date.now();
+  let removedImages = 0;
+  let tombChanged = false;
+
+  for (const [presetId, slot] of Object.entries(albumState.data.slots)) {
+    let slotChanged = false;
+    const kept: StampImageRecord[] = [];
+    for (const img of slot.images) {
+      if (targetSet.has(img.path)) {
+        removedImages += 1;
+        slotChanged = true;
+        const ts = Math.max(now, (img.unlockedAt || 0) + 1);
+        if (!removedMap[img.path] || ts > removedMap[img.path]) {
+          removedMap[img.path] = ts;
+          tombChanged = true;
+        }
+      } else {
+        kept.push(img);
+      }
+    }
+    if (!slotChanged) continue;
+    if (kept.length === 0) {
+      delete albumState.data.slots[presetId];
+    } else {
+      slot.images = kept;
+      recomputeSlotAfterImagesChange(slot);
+    }
+  }
+
+  if (options.recordUnknownTombstones) {
+    for (const norm of targetSet) {
+      if (!removedMap[norm]) {
+        removedMap[norm] = now;
+        tombChanged = true;
+      }
+    }
+  }
+
+  if (removedImages > 0 || tombChanged) {
+    pruneTombstonesIfNeeded(removedMap);
+    albumState.data.updatedAt = Date.now();
+    writeLocalCache(albumState.data);
+    onDataMutatedHook?.();
+    if (options.persist !== false) {
+      if (options.immediate !== false) void flushPersistAlbumData();
+      else schedulePersistAlbumData();
+    }
+  }
+  return removedImages;
 }
 
 function categoryFallbackLabel(catId: string): string {
@@ -730,6 +1062,37 @@ export function buildDisplayItems(
   }
 
   return items;
+}
+
+/**
+ * 首页排序（与「全部 / 已解锁 / 未解锁」筛选解耦）：
+ * - asc：词库正序；
+ * - desc：词库倒序；
+ * - newest：已解锁按最近入册时间倒序在前，未解锁保持词库正序排在后面；
+ * - oldest：已解锁按最早解锁时间正序在前，未解锁保持词库正序排在后面。
+ */
+export function sortDisplayItems(items: readonly DisplayStampItem[], sortMode: AlbumSortMode): DisplayStampItem[] {
+  if (sortMode === 'asc') return [...items];
+  if (sortMode === 'desc') return [...items].reverse();
+
+  const indexed = items.map((item, idx) => ({ item, idx }));
+  indexed.sort((a, b) => {
+    if (a.item.unlocked !== b.item.unlocked) {
+      return a.item.unlocked ? -1 : 1;
+    }
+    if (!a.item.unlocked && !b.item.unlocked) {
+      return a.idx - b.idx;
+    }
+    if (sortMode === 'newest') {
+      const ta = a.item.lastUnlockedAt ?? a.item.firstUnlockedAt ?? 0;
+      const tb = b.item.lastUnlockedAt ?? b.item.firstUnlockedAt ?? 0;
+      return tb - ta || a.idx - b.idx;
+    }
+    const ta = a.item.firstUnlockedAt ?? a.item.lastUnlockedAt ?? 0;
+    const tb = b.item.firstUnlockedAt ?? b.item.lastUnlockedAt ?? 0;
+    return ta - tb || a.idx - b.idx;
+  });
+  return indexed.map(x => x.item);
 }
 
 export function buildAlbumBadgeSummary(
@@ -888,6 +1251,12 @@ export function closeStampAlbum(): void {
 }
 
 export function resetAlbumStoreForTest(): void {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  persistPromise = null;
+  persistDirty = false;
   albumState.hydrated = false;
   albumState.saving = false;
   albumState.bridgeConnected = false;

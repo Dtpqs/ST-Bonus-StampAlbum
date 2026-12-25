@@ -77,6 +77,58 @@ export interface PublicBonusChatEntry {
   meta?: Record<string, unknown>;
 }
 
+export interface PublicBonusImagesDeletedEvent {
+  paths: string[];
+  deletedAt: number;
+}
+
+export interface PublicBonusStudioOpenOptions {
+  path: string;
+  character?: string;
+  prompt?: string;
+  seed?: number | null;
+}
+
+export interface PublicBonusDeleteFileResult {
+  deletedFile: boolean;
+  normalizedPath: string;
+}
+
+export interface BonusGenerationArtistLike {
+  id?: string;
+  name?: string;
+  prompt?: string;
+}
+
+export interface BonusGenerationVibeLike {
+  name?: string;
+  group?: string;
+  strength?: number;
+  effectiveStrength?: number;
+}
+
+export interface BonusGenerationMetaLike {
+  backend?: string;
+  model?: string;
+  width?: number;
+  height?: number;
+  positive?: string;
+  negative?: string;
+  artist?: BonusGenerationArtistLike | null;
+  vibes?: BonusGenerationVibeLike[];
+  params?: {
+    sampler?: string;
+    scheduler?: string;
+    steps?: number;
+    cfg?: number;
+    cfgRescale?: number;
+    noiseSchedule?: string;
+    quality?: string;
+    baseModel?: string;
+    loras?: string;
+  };
+}
+
 export interface StampAlbumOpenOptions {
   character?: string;
   presetId?: string;
@@ -95,6 +147,7 @@ export interface StampAlbumAdapter {
   version?: string;
   open: (options?: StampAlbumOpenOptions) => void;
   onBonusGenerated?: (event: PublicBonusGeneratedEvent) => void;
+  onImagesDeleted?: (event: PublicBonusImagesDeletedEvent) => void;
   getBadgeSummary?: () => StampAlbumBadgeSummary | null;
 }
 
@@ -109,12 +162,16 @@ export interface STBaiBaiWinterSnowBonusBridge {
   notifyAlbumUpdated(): void;
   subscribeLibraryChange(listener: (snapshot: PublicBonusLibrarySnapshot) => void): () => void;
   subscribeBonusGenerated(listener: (event: PublicBonusGeneratedEvent) => void): () => void;
+  subscribeImagesDeleted?: (listener: (event: PublicBonusImagesDeletedEvent) => void) => () => void;
   openBonusDraw(options?: { presetId?: string; floor?: number }): boolean;
+  openInStudio?: (options: PublicBonusStudioOpenOptions) => boolean;
+  deleteImageFile?: (rawPath: string) => Promise<PublicBonusDeleteFileResult>;
 }
 
 export const WINTER_SNOW_BONUS_READY_EVENT = 'st-baibai-winter-snow-bonus:ready';
 export const WINTER_SNOW_BONUS_LIBRARY_CHANGED_EVENT = 'st-baibai-winter-snow-bonus:library-changed';
 export const WINTER_SNOW_BONUS_GENERATED_EVENT = 'st-baibai-winter-snow-bonus:generated';
+export const WINTER_SNOW_BONUS_IMAGES_DELETED_EVENT = 'st-baibai-winter-snow-bonus:images-deleted';
 
 /* —— 集邮册持久化数据结构（独立存 /user/files/bonus_stamp_album_v1.json，零膨胀 settings.json） —— */
 
@@ -130,6 +187,8 @@ export interface StampImageRecord {
   floor: number | null;
   chatId: string | null;
   unlockedAt: number;
+  /** 生成时使用的画师串名称快照（轻量字段，绝不膨胀索引；正文可按需从侧写读取） */
+  artistName?: string;
   /** 单张手动私密覆写：true=强制遮罩，false=强制不遮罩，undefined=按自动规则判定 */
   manualNsfw?: boolean;
 }
@@ -156,15 +215,20 @@ export interface StampAlbumData {
   v: 1;
   updatedAt: number;
   slots: Record<string, StampSlotRecord>;
+  /** 已删除或手动移出的图片路径墓碑（normalizedPath -> deletedAtMs），防止旧缓存/聊天破指针/扫描反复复活 */
+  removedPaths?: Record<string, number>;
 }
 
 export type AlbumLayoutMode = 'grid9' | 'grid24';
+export type AlbumSortMode = 'asc' | 'desc' | 'newest' | 'oldest';
 
 /** 极小偏好配置（存酒馆 extension_settings，仅几百字节） */
 export interface AlbumPrefs {
   theme: AlbumThemeId;
   /** 书页布局模式：grid9 = 手机9宫格(桌面12格)；grid24 = 图库紧凑模式(一页24张) */
   layoutMode: AlbumLayoutMode;
+  /** 首页排序方式：asc=词库正序，desc=词库倒序，newest=最新入册优先，oldest=最早入册优先 */
+  sortMode: AlbumSortMode;
   /** 私密遮罩总开关（默认开启，自动按 NSFW 分类 + 词条关键词打码） */
   privacyMask: boolean;
   /** 解锁新邮票时弹出角落轻通知 */

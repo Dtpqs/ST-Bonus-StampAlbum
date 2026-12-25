@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 
 import BsaIcon from '@/components/BsaIcon.vue';
+import { verifyAndPruneMissingImage } from '@/core/scanner';
 import { toImageSrc } from '@/st/stApi';
 import type { AlbumLayoutMode, AlbumThemeId, DisplayStampItem } from '@/types/bridge';
 
@@ -67,6 +68,14 @@ function togglePeek(e: Event): void {
   e.stopPropagation();
   tempPeek.value = !tempPeek.value;
 }
+
+function handleImageError(): void {
+  broken.value = true;
+  const path = props.item.coverPath;
+  if (path) {
+    void verifyAndPruneMissingImage(path);
+  }
+}
 </script>
 
 <template>
@@ -109,7 +118,7 @@ function togglePeek(e: Event): void {
             :alt="masked ? '私密特典已遮罩' : item.displayTitle"
             loading="lazy"
             decoding="async"
-            @error="broken = true"
+            @error="handleImageError"
           />
           <!-- 黑金典藏透明卡膜反光层 -->
           <div v-if="theme === 'obsidian-gold' && !masked" class="bsa-foil-sheen" aria-hidden="true" />

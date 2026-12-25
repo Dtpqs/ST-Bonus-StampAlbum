@@ -16,7 +16,12 @@ import {
   type PosterSlotCount,
 } from '@/core/posterExport';
 import { detectCharacterEarliestDateInfo, toImageSrc } from '@/st/stApi';
-import { albumState, type AlbumStatsSummary } from '@/store/albumStore';
+import {
+  albumState,
+  exportAlbumBackupJson,
+  importAlbumBackupJson,
+  type AlbumStatsSummary,
+} from '@/store/albumStore';
 import type { AlbumThemeId, DisplayStampItem } from '@/types/bridge';
 
 const props = defineProps<{
@@ -262,7 +267,13 @@ const artbookProgress = ref('');
 watch(
   () => props.stats.characters,
   chars => {
-    if (!artbookChar.value && chars.length) artbookChar.value = chars[0].name;
+    if (!chars.length) {
+      artbookChar.value = '';
+      return;
+    }
+    if (!artbookChar.value || !chars.some(c => c.name === artbookChar.value)) {
+      artbookChar.value = chars[0].name;
+    }
   },
   { immediate: true },
 );
@@ -335,6 +346,16 @@ const artbookSelectedEntries = computed(() =>
   artbookCandidates.value.filter(item => !artbookExcludedPaths.value.has(item.path)),
 );
 
+/** 有效画集封面路径：若原自选封面已被删除或取消勾选，自动回退为当前入选第一张 */
+const effectiveArtbookCoverPath = computed(() => {
+  const list = artbookSelectedEntries.value;
+  if (!list.length) return '';
+  if (artbookCoverPath.value && list.some(item => item.path === artbookCoverPath.value)) {
+    return artbookCoverPath.value;
+  }
+  return list[0].path;
+});
+
 const artbookPickerCategories = computed(() => {
   const set = new Set<string>();
   for (const item of artbookCandidates.value) set.add(item.categoryLabel);
@@ -358,6 +379,65 @@ function toggleArtbookItem(path: string): void {
   artbookExcludedPaths.value = next;
 }
 
+function selectAllFilteredArtbook(): void {
+  const next = new Set(artbookExcludedPaths.value);
+  for (const item of filteredArtbookCandidates.value) next.delete(item.path);
+  artbookExcludedPaths.value = next;
+}
+
+function clearFilteredArtbook(): void {
+  const next = new Set(artbookExcludedPaths.value);
+  for (const item of filteredArtbookCandidates.value) next.add(item.path);
+  artbookExcludedPaths.value = next;
+}
+
+/* ==================== 集邮册索引备份（导出 / 导入 JSON，完整保留封面/遮罩/原名/墓碑） ==================== */
+const backupFileInput = ref<HTMLInputElement | null>(null);
+
+function handleExportBackupJson(): void {
+  const json = exportAlbumBackupJson();
+  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const now = new Date();
+  const tag = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  try {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `特典集邮册索引备份_${tag}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toastr?.success?.('已导出集邮册索引备份 JSON', '特典集邮册');
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1800);
+  }
+}
+
+function triggerImportBackupJson(): void {
+  backupFileInput.value?.click();
+}
+
+async function handleImportBackupFile(e: Event): Promise<void> {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const res = importAlbumBackupJson(text);
+    if (res.ok) {
+      toastr?.success?.(
+        `备份导入成功！已合并保留 ${res.slotsCount} 款特典 · ${res.imagesCount} 张画片及封面/遮罩设置`,
+        '特典集邮册',
+      );
+    } else {
+      toastr?.warning?.(res.error || '导入备份失败', '特典集邮册');
+    }
+  } catch {
+    toastr?.warning?.('读取备份文件失败，请确认文件未损坏', '特典集邮册');
+  }
+}
+
 async function handleExportArtbook(): Promise<void> {
   if (artbookExporting.value || !artbookChar.value || !artbookSelectedEntries.value.length) return;
   artbookExporting.value = true;
@@ -373,7 +453,7 @@ async function handleExportArtbook(): Promise<void> {
       bookTitle: artbookTitle.value.trim() || `${artbookChar.value} · 特典画集`,
       preface: artbookPreface.value.trim(),
       style: artbookStyle.value,
-      coverPath: artbookCoverPath.value || artbookSelectedEntries.value[0].path,
+      coverPath: effectiveArtbookCoverPath.value || artbookSelectedEntries.value[0].path,
       entries: artbookSelectedEntries.value,
       startTimestamp: customStartTs,
       onProgress: (done, total) => {
@@ -828,6 +908,15 @@ function formatDate(ts: number): string {
         <div v-if="artbookPickerOpen" class="bsa-picker-drawer">
           <div class="bsa-picker-head">
             <span>点击画片可勾选/取消编入画集；点右上角皇冠可指定为精装硬壳封面</span>
+            <div class="bsa-picker-quick-actions">
+              <button type="button" class="bsa-link-btn" @click="selectAllFilteredArtbook">
+                {{ artbookPickerCat !== 'all' || artbookPickerQuery.trim() ? '全选当前' : '全选' }}
+              </button>
+              <span class="bsa-picker-sep" aria-hidden="true">·</span>
+              <button type="button" class="bsa-link-btn" @click="clearFilteredArtbook">
+                {{ artbookPickerCat !== 'all' || artbookPickerQuery.trim() ? '清空当前' : '清空重挑' }}
+              </button>
+            </div>
           </div>
 
           <div class="bsa-picker-filters">
@@ -860,7 +949,7 @@ function formatDate(ts: number): string {
               <button
                 type="button"
                 class="bsa-cover-crown"
-                :class="{ 'is-cover': (artbookCoverPath || artbookSelectedEntries[0]?.path) === entry.path }"
+                :class="{ 'is-cover': effectiveArtbookCoverPath === entry.path }"
                 title="设为画集封面"
                 @click.stop="artbookCoverPath = entry.path"
               >
@@ -936,33 +1025,35 @@ function formatDate(ts: number): string {
       </div>
     </div>
 
-    <!-- 5. 最近解锁时间轴 -->
-    <div v-if="stats.recentUnlocks.length" class="bsa-stats-panel">
-      <h4 class="bsa-panel-title">
-        <BsaIcon name="sparkles" :size="15" />
-        <span>最近入册特典</span>
-      </h4>
-      <div class="bsa-recent-grid">
-        <button
-          v-for="rec in stats.recentUnlocks"
-          :key="`${rec.presetId}-${rec.path}`"
-          type="button"
-          class="bsa-recent-card"
-          @click="emit('open-preset', rec.presetId)"
-        >
-          <div class="bsa-recent-thumb">
-            <img
-              :src="toImageSrc(rec.path)"
-              :alt="rec.title"
-              :class="{ 'is-blurred': privacyMask && rec.isNsfw }"
-              loading="lazy"
-            />
-          </div>
-          <div class="bsa-recent-meta">
-            <span class="bsa-recent-title">{{ privacyMask && rec.isNsfw ? '私密特典' : rec.title }}</span>
-            <small>{{ rec.character }} · {{ formatDate(rec.unlockedAt) }}</small>
-          </div>
-        </button>
+    <!-- 5. 集邮册索引数据备份（完整保留精选封面、私密遮罩覆写、原名快照与墓碑） -->
+    <div class="bsa-stats-panel bsa-backup-panel">
+      <div class="bsa-backup-row">
+        <div class="bsa-backup-text">
+          <h4 class="bsa-panel-title">
+            <BsaIcon name="book" :size="15" />
+            <span>集邮册索引备份</span>
+          </h4>
+          <p class="bsa-backup-sub">
+            与「扫描旧盲盒」不同，索引备份会完整保留自选图鉴/角色封面、手动私密遮罩、改名原名与删除记录，换设备 1 秒还原。
+          </p>
+        </div>
+        <div class="bsa-backup-actions">
+          <button type="button" class="bsa-export-btn" @click="handleExportBackupJson">
+            <BsaIcon name="download" :size="14" />
+            <span>导出备份 JSON</span>
+          </button>
+          <button type="button" class="bsa-export-btn" @click="triggerImportBackupJson">
+            <BsaIcon name="upload" :size="14" />
+            <span>导入合并</span>
+          </button>
+          <input
+            ref="backupFileInput"
+            type="file"
+            accept=".json,application/json"
+            style="display: none"
+            @change="handleImportBackupFile"
+          />
+        </div>
       </div>
     </div>
   </section>
@@ -971,16 +1062,27 @@ function formatDate(ts: number): string {
 <style scoped>
 .bsa-stats {
   flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 16px 18px 26px;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
+.bsa-stats > * {
+  flex: 0 0 auto;
+}
+
 .bsa-stats-hero {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 20px;
   padding: 16px 18px;
@@ -1078,6 +1180,11 @@ function formatDate(ts: number): string {
 }
 
 .bsa-stats-panel {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
   padding: 16px 18px;
   border-radius: 14px;
   background: var(--bsa-card-bg);
@@ -1085,32 +1192,52 @@ function formatDate(ts: number): string {
   box-shadow: var(--bsa-card-shadow);
 }
 
+.bsa-studio-head,
+.bsa-studio-head > div,
+.bsa-artbook-body {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .bsa-panel-title {
   margin: 0 0 6px;
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   font-family: var(--bsa-font-serif);
   font-size: 14.5px;
   font-weight: 700;
   color: var(--bsa-page-ink);
 }
 
+.bsa-panel-title span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .bsa-studio-sub {
   margin: 0 0 12px;
   font-size: 12px;
   color: var(--bsa-page-muted);
+  overflow-wrap: anywhere;
 }
 
 /* 海报工坊布局 */
 .bsa-studio-grid {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 220px minmax(0, 1fr);
   gap: 18px;
   align-items: start;
 }
 
 .bsa-preview-stage {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1363,12 +1490,16 @@ function formatDate(ts: number): string {
 
 .bsa-studio-controls,
 .bsa-artbook-fields {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
 .bsa-form-row {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1378,10 +1509,13 @@ function formatDate(ts: number): string {
   font-size: 12px;
   font-weight: 600;
   color: var(--bsa-page-muted);
+  overflow-wrap: anywhere;
 }
 
 .bsa-input {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 7px 10px;
   border-radius: 8px;
   border: 1px solid var(--bsa-page-line);
@@ -1389,6 +1523,7 @@ function formatDate(ts: number): string {
   color: var(--bsa-page-ink);
   font-size: 12.5px;
   outline: none;
+  text-overflow: ellipsis;
 }
 
 .bsa-input:focus {
@@ -1396,8 +1531,10 @@ function formatDate(ts: number): string {
 }
 
 .bsa-dual-inputs {
+  min-width: 0;
+  max-width: 100%;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -1445,6 +1582,7 @@ function formatDate(ts: number): string {
   align-items: center;
   justify-content: center;
   gap: 6px;
+  max-width: 100%;
   padding: 8px 14px;
   border-radius: 9px;
   border: 1px solid var(--bsa-page-line);
@@ -1452,6 +1590,7 @@ function formatDate(ts: number): string {
   color: var(--bsa-page-ink);
   font-size: 12.5px;
   font-weight: 600;
+  text-align: center;
   cursor: pointer;
 }
 
@@ -1510,6 +1649,18 @@ function formatDate(ts: number): string {
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.bsa-picker-quick-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bsa-picker-sep {
+  color: var(--bsa-page-muted);
+  opacity: 0.6;
 }
 
 .bsa-picker-grid {
@@ -1600,31 +1751,51 @@ function formatDate(ts: number): string {
 
 /* 分类与角色双栏 */
 .bsa-stats-columns {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
 .bsa-cat-bars {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 10px;
   max-height: 300px;
   overflow-y: auto;
+  overflow-x: hidden;
   padding-right: 4px;
+}
+
+.bsa-cat-row {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .bsa-cat-head {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
   font-size: 12.5px;
   margin-bottom: 4px;
 }
 
 .bsa-cat-name {
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--bsa-page-ink);
   font-weight: 600;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .bsa-nsfw-pill {
@@ -1634,14 +1805,18 @@ function formatDate(ts: number): string {
   background: rgba(168, 42, 62, 0.16);
   color: #b83a4e;
   margin-left: 4px;
+  white-space: nowrap;
 }
 
 .bsa-cat-num {
+  flex: 0 0 auto;
+  white-space: nowrap;
   color: var(--bsa-page-muted);
   font-size: 11.5px;
 }
 
 .bsa-bar-track {
+  width: 100%;
   height: 7px;
   border-radius: 999px;
   background: var(--bsa-page-line);
@@ -1662,14 +1837,22 @@ function formatDate(ts: number): string {
 }
 
 .bsa-char-rank {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 8px;
   max-height: 300px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .bsa-char-row {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1701,15 +1884,13 @@ function formatDate(ts: number): string {
   color: var(--bsa-page-muted);
 }
 
-.bsa-char-thumb img,
-.bsa-recent-thumb img {
+.bsa-char-thumb img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.bsa-char-thumb img.is-blurred,
-.bsa-recent-thumb img.is-blurred {
+.bsa-char-thumb img.is-blurred {
   filter: blur(10px);
 }
 
@@ -1731,6 +1912,9 @@ function formatDate(ts: number): string {
 .bsa-char-sub {
   font-size: 11.5px;
   color: var(--bsa-page-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bsa-char-date {
@@ -1738,55 +1922,7 @@ function formatDate(ts: number): string {
   font-size: 11.5px;
   color: var(--bsa-page-muted);
   flex: 0 0 auto;
-}
-
-.bsa-recent-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
-  gap: 10px;
-}
-
-.bsa-recent-card {
-  padding: 6px;
-  border-radius: 10px;
-  border: 1px solid var(--bsa-page-line);
-  background: var(--bsa-page-bg-2);
-  color: var(--bsa-page-ink);
-  text-align: left;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.bsa-recent-thumb {
-  width: 100%;
-  aspect-ratio: 4 / 5;
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--bsa-card-bg);
-}
-
-.bsa-recent-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.bsa-recent-title {
-  font-size: 12px;
-  font-weight: 600;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.bsa-recent-meta small {
-  font-size: 10.5px;
-  color: var(--bsa-page-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .bsa-empty-tip {
@@ -1795,30 +1931,75 @@ function formatDate(ts: number): string {
   color: var(--bsa-page-muted);
 }
 
+.bsa-backup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bsa-backup-text {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.bsa-backup-sub {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--bsa-page-muted);
+  line-height: 1.5;
+}
+
+.bsa-backup-actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 @media (max-width: 760px) {
   .bsa-stats {
     padding: 12px 10px 24px;
+    gap: 12px;
+  }
+  .bsa-stats-panel {
+    padding: 13px 12px;
   }
   .bsa-stats-hero {
-    grid-template-columns: 1fr;
+    padding: 14px 12px;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     gap: 12px;
   }
   .bsa-stats-kpis {
     width: 100%;
+    min-width: 0;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .bsa-studio-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .bsa-preview-frame {
     max-width: 240px;
   }
   .bsa-dual-inputs {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bsa-studio-actions {
+    flex-direction: column;
+  }
+  .bsa-export-btn {
+    width: 100%;
   }
   .bsa-stats-columns {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .bsa-backup-actions {
+    width: 100%;
+    flex-direction: column;
   }
 }
 </style>

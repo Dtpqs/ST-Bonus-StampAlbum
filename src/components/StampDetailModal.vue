@@ -1,18 +1,33 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import BsaIcon from '@/components/BsaIcon.vue';
-import { triggerBonusDrawForPreset } from '@/core/bridgeClient';
+import {
+  deleteBonusImageFile,
+  openImageInStudio,
+  triggerBonusDrawForPreset,
+} from '@/core/bridgeClient';
 import { isImageRecordNsfw } from '@/core/nsfw';
-import { toImageSrc } from '@/st/stApi';
+import {
+  extractArtistNameFromMeta,
+  fetchImageSidecarMeta,
+  verifyAndPruneMissingImage,
+} from '@/core/scanner';
+import { downloadImageToDevice, toImageSrc } from '@/st/stApi';
 import {
   albumState,
+  patchImageArtistName,
   removeStampImage,
   setCharacterCover,
   setGlobalCover,
   setImageManualNsfw,
 } from '@/store/albumStore';
-import type { AlbumThemeId, DisplayStampItem, StampImageRecord } from '@/types/bridge';
+import type {
+  AlbumThemeId,
+  BonusGenerationMetaLike,
+  DisplayStampItem,
+  StampImageRecord,
+} from '@/types/bridge';
 
 const props = defineProps<{
   item: DisplayStampItem | null;
@@ -26,6 +41,7 @@ const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'select-character', character: string): void;
   (e: 'drawn'): void;
+  (e: 'sent-to-studio'): void;
   (e: 'prev-slot'): void;
   (e: 'next-slot'): void;
 }>();
@@ -35,9 +51,14 @@ const selectedPath = ref('');
 const tempUnmask = ref(false);
 const broken = ref(false);
 const copiedPrompt = ref(false);
-const confirmDelete = ref(false);
+const copiedArtist = ref(false);
+const deleteModalOpen = ref(false);
+const deleting = ref(false);
+const downloading = ref(false);
 const lightboxOpen = ref(false);
 const lightboxZoomed = ref(false);
+const sidecarMeta = ref<BonusGenerationMetaLike | null>(null);
+let sidecarLoadSeq = 0;
 
 const gallery = computed<StampImageRecord[]>(() => {
   if (!props.item) return [];
@@ -50,10 +71,13 @@ watch(
     flipped.value = false;
     tempUnmask.value = false;
     broken.value = false;
-    confirmDelete.value = false;
+    deleteModalOpen.value = false;
+    deleting.value = false;
     copiedPrompt.value = false;
+    copiedArtist.value = false;
     lightboxOpen.value = false;
     lightboxZoomed.value = false;
+    sidecarMeta.value = null;
     if (props.item) {
       selectedPath.value = props.item.coverPath || gallery.value[gallery.value.length - 1]?.path || '';
     } else {
@@ -85,13 +109,32 @@ const currentImage = computed<StampImageRecord | null>(() => {
   return gallery.value[currentImageIndex.value] ?? null;
 });
 
+// 切换图片时按需读取侧写 JSON（带内存缓存），补齐历史入册图的画师串名称、画师串正文与规格摘要
+watch(
+  () => [props.item?.presetId, currentImage.value?.path] as const,
+  async ([presetId, imgPath]) => {
+    const seq = ++sidecarLoadSeq;
+    sidecarMeta.value = null;
+    copiedArtist.value = false;
+    if (!presetId || !imgPath) return;
+    const meta = await fetchImageSidecarMeta(imgPath);
+    if (seq !== sidecarLoadSeq) return;
+    sidecarMeta.value = meta;
+    const artistName = extractArtistNameFromMeta(meta);
+    if (artistName && currentImage.value && !currentImage.value.artistName) {
+      patchImageArtistName(presetId, imgPath, artistName);
+    }
+  },
+  { immediate: true },
+);
+
 function stepSameSlotImage(delta: number): void {
   if (gallery.value.length <= 1) return;
   const nextIdx = (currentImageIndex.value + delta + gallery.value.length) % gallery.value.length;
   selectImage(gallery.value[nextIdx].path);
 }
 
-// 大图区域左右滑动：专门切换同一款盲盒内的多张叠卡（与书页翻页彻底分离，不冲突）
+// 大图区域与灯箱左右滑动：专门切换同一款盲盒内的多张叠卡（绝不在图片上叠加遮挡按钮）
 let stageTouchX = 0;
 let stageTouchY = 0;
 
@@ -103,12 +146,50 @@ function onStageTouchStart(e: TouchEvent): void {
 
 function onStageTouchEnd(e: TouchEvent): void {
   if (e.changedTouches.length !== 1 || gallery.value.length <= 1) return;
+  if (lightboxOpen.value && lightboxZoomed.value) return;
   const dx = e.changedTouches[0].clientX - stageTouchX;
   const dy = e.changedTouches[0].clientY - stageTouchY;
   if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.35) {
     stepSameSlotImage(dx < 0 ? 1 : -1);
   }
 }
+
+// 捕获阶段键盘导航：独立 Esc 分层退出（确认窗 → 灯箱 → 详情页）+ 桌面端 ← / → 方向键切换同款图
+function onModalKeydown(e: KeyboardEvent): void {
+  if (!props.item) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    e.stopPropagation();
+    if (deleteModalOpen.value) {
+      if (!deleting.value) deleteModalOpen.value = false;
+    } else if (lightboxOpen.value) {
+      closeLightbox();
+    } else {
+      emit('close');
+    }
+    return;
+  }
+
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    if (deleteModalOpen.value || gallery.value.length <= 1) return;
+    if (flipped.value && !lightboxOpen.value) return;
+    const active = document.activeElement as HTMLElement | null;
+    if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    e.stopPropagation();
+    stepSameSlotImage(e.key === 'ArrowRight' ? 1 : -1);
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onModalKeydown, true);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onModalKeydown, true);
+});
 
 const currentSlot = computed(() => (props.item ? albumState.data.slots[props.item.presetId] ?? null : null));
 const currentPreset = computed(
@@ -122,6 +203,26 @@ const currentImgNsfw = computed(() => {
 
 const masked = computed(() => albumState.prefs.privacyMask && currentImgNsfw.value && !tempUnmask.value);
 
+const displayArtistName = computed(
+  () => currentImage.value?.artistName?.trim() || sidecarMeta.value?.artist?.name?.trim() || '',
+);
+const displayArtistPrompt = computed(() => sidecarMeta.value?.artist?.prompt?.trim() || '');
+
+const specSummary = computed(() => {
+  const m = sidecarMeta.value;
+  if (!m) return '';
+  const parts: string[] = [];
+  if (m.model) parts.push(m.model);
+  if (m.width && m.height) parts.push(`${m.width}×${m.height}`);
+  if (m.params?.sampler) parts.push(m.params.sampler);
+  if (typeof m.params?.steps === 'number') parts.push(`${m.params.steps} 步`);
+  if (typeof m.params?.cfg === 'number') parts.push(`CFG ${m.params.cfg}`);
+  if (m.vibes?.length) {
+    parts.push(`Vibe: ${m.vibes.map(v => v.name || '未命名').join('、')}`);
+  }
+  return parts.join(' · ');
+});
+
 const isGlobalCover = computed(() => {
   if (!currentSlot.value || !currentImage.value) return false;
   return currentSlot.value.globalCoverPath === currentImage.value.path;
@@ -132,10 +233,15 @@ const isCharCover = computed(() => {
   return currentSlot.value.characterCovers[props.activeCharacter] === currentImage.value.path;
 });
 
+const isServerDeletableImage = computed(() =>
+  /^user\/images\//i.test(currentImage.value?.path ?? ''),
+);
+
 function selectImage(path: string): void {
   selectedPath.value = path;
   broken.value = false;
-  confirmDelete.value = false;
+  deleteModalOpen.value = false;
+  lightboxZoomed.value = false;
 }
 
 function applyCover(scope: 'global' | 'character'): void {
@@ -146,7 +252,7 @@ function applyCover(scope: 'global' | 'character'): void {
     }
   } else {
     if (setGlobalCover(props.item.presetId, currentImage.value.path)) {
-      toastr?.success?.('已设为总图鉴封面', '特典集邮册');
+      toastr?.success?.('已设为图鉴封面', '特典集邮册');
     }
   }
 }
@@ -159,23 +265,104 @@ function toggleManualNsfw(): void {
   toastr?.info?.(next ? '已为这张特典开启私密遮罩' : '已取消这张特典的私密遮罩', '特典集邮册');
 }
 
-function handleRemove(): void {
-  if (!props.item || !currentImage.value) return;
-  if (!confirmDelete.value) {
-    confirmDelete.value = true;
-    return;
+function requestDeleteImage(): void {
+  if (!props.item || !currentImage.value || deleting.value) return;
+  deleteModalOpen.value = true;
+}
+
+function resolveRemainingInCurrentView(presetId: string): StampImageRecord[] {
+  const slot = albumState.data.slots[presetId];
+  if (!slot) return [];
+  if (props.activeCharacter) {
+    return slot.images.filter(i => i.character === props.activeCharacter);
   }
+  return slot.images;
+}
+
+async function confirmDeleteImage(): Promise<void> {
+  if (!props.item || !currentImage.value || deleting.value) return;
   const presetId = props.item.presetId;
   const path = currentImage.value.path;
-  removeStampImage(presetId, path);
-  confirmDelete.value = false;
-  const remaining = albumState.data.slots[presetId]?.images ?? [];
-  if (!remaining.length) {
+  const prevIdx = Math.max(0, currentImageIndex.value);
+
+  deleting.value = true;
+  try {
+    const fileRes = await deleteBonusImageFile(path);
+    removeStampImage(presetId, path, { immediate: true });
+    deleteModalOpen.value = false;
+    lightboxOpen.value = false;
+
+    const remaining = resolveRemainingInCurrentView(presetId);
+    if (!remaining.length) {
+      emit('close');
+    } else {
+      selectedPath.value = remaining[Math.min(prevIdx, remaining.length - 1)].path;
+      broken.value = false;
+    }
+    toastr?.info?.(
+      fileRes.deletedFile
+        ? '已永久删除原图文件，并同步移出集邮册记录'
+        : '已从集邮册移出该条历史图记录（不删磁盘原文件）',
+      '特典集邮册',
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '删除失败，请检查服务端连接';
+    toastr?.warning?.(msg, '特典集邮册');
+  } finally {
+    deleting.value = false;
+  }
+}
+
+function handleSendToStudio(): void {
+  if (!currentImage.value || broken.value) return;
+  const ok = openImageInStudio({
+    path: currentImage.value.path,
+    character: currentImage.value.character,
+    prompt: currentImage.value.prompt,
+    seed: currentImage.value.seed,
+  });
+  if (ok) {
+    emit('sent-to-studio');
     emit('close');
   } else {
-    selectedPath.value = remaining[remaining.length - 1].path;
+    toastr?.warning?.('未检测到支持绘台联动的柏宝绘·二创冬雪版，请升级冬雪版后再试', '特典集邮册');
   }
-  toastr?.info?.('已从集邮册移出该条记录（不删原图文件）', '特典集邮册');
+}
+
+async function handleDownloadImage(): Promise<void> {
+  if (!currentImage.value || downloading.value) return;
+  downloading.value = true;
+  try {
+    const title = props.item?.displayTitle || '特典画片';
+    const charName = currentImage.value.character || '';
+    const ok = await downloadImageToDevice(
+      currentImage.value.path,
+      charName ? `${charName}_${title}` : title,
+    );
+    if (ok) toastr?.success?.('已开始下载原图', '特典集邮册');
+    else toastr?.warning?.('原图下载失败，请稍后重试', '特典集邮册');
+  } finally {
+    downloading.value = false;
+  }
+}
+
+async function handleImageError(): Promise<void> {
+  broken.value = true;
+  const presetId = props.item?.presetId;
+  const path = currentImage.value?.path;
+  if (!presetId || !path) return;
+  const prevIdx = Math.max(0, currentImageIndex.value);
+  const status = await verifyAndPruneMissingImage(path);
+  if (status === 'pruned') {
+    const remaining = resolveRemainingInCurrentView(presetId);
+    if (!remaining.length) {
+      emit('close');
+    } else {
+      selectedPath.value = remaining[Math.min(prevIdx, remaining.length - 1)].path;
+      broken.value = false;
+    }
+    toastr?.info?.('检测到该原图已删除，已从集邮册同步移出', '特典集邮册');
+  }
 }
 
 async function copyPrompt(): Promise<void> {
@@ -186,6 +373,20 @@ async function copyPrompt(): Promise<void> {
     copiedPrompt.value = true;
     setTimeout(() => {
       copiedPrompt.value = false;
+    }, 1800);
+  } catch {
+    toastr?.warning?.('复制失败，请手动选中复制', '特典集邮册');
+  }
+}
+
+async function copyArtistPrompt(): Promise<void> {
+  const text = displayArtistPrompt.value || displayArtistName.value;
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    copiedArtist.value = true;
+    setTimeout(() => {
+      copiedArtist.value = false;
     }, 1800);
   } catch {
     toastr?.warning?.('复制失败，请手动选中复制', '特典集邮册');
@@ -265,7 +466,7 @@ function formatDateTime(ts: number | null | undefined): string {
                   :alt="item.displayTitle"
                   :title="masked ? '' : '点击放大查看原图'"
                   @click="openLightbox"
-                  @error="broken = true"
+                  @error="handleImageError"
                 />
               </template>
               <div v-else class="bsa-detail-broken">
@@ -288,7 +489,16 @@ function formatDateTime(ts: number | null | undefined): string {
               「{{ currentImage.note }}」
             </blockquote>
 
-            <!-- 操作栏：封面切换 + 私密覆写 + 移除 -->
+            <!-- 画师串展示条（正面仅清爽展示画师串名称，不放复制按钮） -->
+            <div v-if="displayArtistName && !masked" class="bsa-artist-bar">
+              <span class="bsa-artist-tag">
+                <BsaIcon name="brush" :size="13" />
+                <span class="bsa-artist-label">画师串</span>
+                <strong class="bsa-artist-name">{{ displayArtistName }}</strong>
+              </span>
+            </div>
+
+            <!-- 操作栏：设为图鉴封面 / 标记私密遮罩 / 删除 / 绘台 -->
             <div class="bsa-detail-toolbar">
               <button
                 v-if="activeCharacter"
@@ -298,7 +508,7 @@ function formatDateTime(ts: number | null | undefined): string {
                 @click="applyCover('character')"
               >
                 <BsaIcon name="crown" :size="14" />
-                <span>{{ isCharCover ? '当前角色册封面' : `设为「${activeCharacter}」封面` }}</span>
+                <span>{{ isCharCover ? '当前角色封面' : `设为「${activeCharacter}」封面` }}</span>
               </button>
 
               <button
@@ -308,7 +518,7 @@ function formatDateTime(ts: number | null | undefined): string {
                 @click="applyCover('global')"
               >
                 <BsaIcon name="crown" :size="14" />
-                <span>{{ isGlobalCover ? '当前总图鉴封面' : '设为总图鉴封面' }}</span>
+                <span>{{ isGlobalCover ? '当前图鉴封面' : '设为图鉴封面' }}</span>
               </button>
 
               <button type="button" class="bsa-tool-btn" @click="toggleManualNsfw">
@@ -319,10 +529,22 @@ function formatDateTime(ts: number | null | undefined): string {
               <button
                 type="button"
                 class="bsa-tool-btn bsa-tool-btn--danger"
-                @click="handleRemove"
+                :disabled="deleting"
+                @click="requestDeleteImage"
               >
                 <BsaIcon name="trash" :size="14" />
-                <span>{{ confirmDelete ? '再点确认移出' : '移出记录' }}</span>
+                <span>删除</span>
+              </button>
+
+              <button
+                type="button"
+                class="bsa-tool-btn bsa-tool-btn--studio"
+                :disabled="broken"
+                title="送入柏宝绘绘台（图生图 / 重绘 / 修图 / 精准参考）"
+                @click="handleSendToStudio"
+              >
+                <BsaIcon name="send-studio" :size="14" />
+                <span>绘台</span>
               </button>
             </div>
 
@@ -403,6 +625,29 @@ function formatDateTime(ts: number | null | undefined): string {
                   <span class="bsa-k">解锁进度</span>
                   <span class="bsa-v">共 {{ item.allImages.length }} 张 · 涉及 {{ item.triggeredCharacters.length }} 位角色</span>
                 </div>
+                <div v-if="displayArtistName" class="bsa-postcard-row">
+                  <span class="bsa-k">画师串</span>
+                  <span class="bsa-v bsa-v--artist">
+                    <strong>{{ displayArtistName }}</strong>
+                    <button
+                      v-if="displayArtistPrompt && !masked"
+                      type="button"
+                      class="bsa-copy-btn bsa-copy-btn--inline"
+                      @click="copyArtistPrompt"
+                    >
+                      <BsaIcon :name="copiedArtist ? 'check' : 'copy'" :size="11" />
+                      <span>{{ copiedArtist ? '已复制' : '复制' }}</span>
+                    </button>
+                  </span>
+                </div>
+                <div v-if="displayArtistPrompt && !masked" class="bsa-postcard-row bsa-postcard-row--box">
+                  <span class="bsa-k">整串内容</span>
+                  <pre class="bsa-prompt-box bsa-prompt-box--artist bsa-scroll">{{ displayArtistPrompt }}</pre>
+                </div>
+                <div v-if="specSummary" class="bsa-postcard-row">
+                  <span class="bsa-k">出图规格</span>
+                  <span class="bsa-v">{{ specSummary }}</span>
+                </div>
                 <div v-if="currentImage.seed !== null" class="bsa-postcard-row">
                   <span class="bsa-k">生成种子</span>
                   <span class="bsa-v">{{ currentImage.seed }}</span>
@@ -457,8 +702,8 @@ function formatDateTime(ts: number | null | undefined): string {
         </div>
       </div>
 
-      <!-- 底部跨款切换栏：与大图内「同款翻张」明确区分 -->
-      <footer v-if="hasPrevSlot || hasNextSlot" class="bsa-detail-footnav">
+      <!-- 底部跨款切换栏 + 不挡图的同款多图切换控件（支持键盘 ← / → 方向键） -->
+      <footer v-if="hasPrevSlot || hasNextSlot || gallery.length > 1" class="bsa-detail-footnav">
         <button
           type="button"
           class="bsa-slot-nav-btn"
@@ -468,9 +713,28 @@ function formatDateTime(ts: number | null | undefined): string {
           <BsaIcon name="chevron-left" :size="15" />
           <span>上一款特典</span>
         </button>
-        <span class="bsa-slot-nav-hint">
-          {{ gallery.length > 1 ? `同款 ${currentImageIndex + 1}/${gallery.length} · 点击图片放大` : '点击图片可放大查看' }}
-        </span>
+
+        <div v-if="gallery.length > 1" class="bsa-same-slot-pager" title="点击切换同款图，或按键盘 ← / → 方向键">
+          <button
+            type="button"
+            class="bsa-same-step-btn"
+            aria-label="上一张同款图"
+            @click="stepSameSlotImage(-1)"
+          >
+            <BsaIcon name="chevron-left" :size="14" />
+          </button>
+          <span class="bsa-same-step-label">同款 {{ currentImageIndex + 1 }}/{{ gallery.length }}</span>
+          <button
+            type="button"
+            class="bsa-same-step-btn"
+            aria-label="下一张同款图"
+            @click="stepSameSlotImage(1)"
+          >
+            <BsaIcon name="chevron-right" :size="14" />
+          </button>
+        </div>
+        <span v-else class="bsa-slot-nav-hint">点击图片可放大查看</span>
+
         <button
           type="button"
           class="bsa-slot-nav-btn"
@@ -483,7 +747,67 @@ function formatDateTime(ts: number | null | undefined): string {
       </footer>
     </div>
 
-    <!-- 全屏无遮挡原图放大灯箱 -->
+    <!-- 删除原图二次确认弹窗 -->
+    <div
+      v-if="deleteModalOpen && currentImage"
+      class="bsa-confirm-mask"
+      role="alertdialog"
+      aria-modal="true"
+      aria-label="确认删除图片"
+      @click.self="!deleting && (deleteModalOpen = false)"
+    >
+      <div class="bsa-confirm-card">
+        <div class="bsa-confirm-head">
+          <span class="bsa-confirm-icon"><BsaIcon name="trash" :size="18" /></span>
+          <h4>{{ isServerDeletableImage ? '确认永久删除这张图片？' : '确认移出这条历史图记录？' }}</h4>
+        </div>
+
+        <div class="bsa-confirm-preview">
+          <div class="bsa-confirm-thumb">
+            <img
+              :src="toImageSrc(currentImage.path)"
+              :alt="item.displayTitle"
+              :class="{ 'is-blurred': masked }"
+            />
+          </div>
+          <div class="bsa-confirm-info">
+            <strong>{{ item.displayTitle }}</strong>
+            <small>{{ currentImage.character }} · {{ formatDateTime(currentImage.unlockedAt) }}</small>
+            <small v-if="displayArtistName">画师串：{{ displayArtistName }}</small>
+          </div>
+        </div>
+
+        <p class="bsa-confirm-desc">
+          <template v-if="isServerDeletableImage">
+            将同步删除服务器<strong>原始图片文件</strong>、侧写元数据与集邮册记录，删除后无法恢复。
+          </template>
+          <template v-else>
+            该图片为早期历史图，确认后将仅从集邮册移出记录，不删除磁盘原文件。
+          </template>
+        </p>
+
+        <div class="bsa-confirm-actions">
+          <button
+            type="button"
+            class="bsa-confirm-btn"
+            :disabled="deleting"
+            @click="deleteModalOpen = false"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            class="bsa-confirm-btn bsa-confirm-btn--danger"
+            :disabled="deleting"
+            @click="confirmDeleteImage"
+          >
+            {{ deleting ? '删除中…' : isServerDeletableImage ? '确认永久删除' : '确认移出' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 全屏无遮挡原图放大灯箱（支持手机左右滑 + 桌面 ← / → 方向键 + 顶栏外置切换与下载） -->
     <div
       v-if="lightboxOpen && currentImage && !masked"
       class="bsa-lightbox"
@@ -493,26 +817,59 @@ function formatDateTime(ts: number | null | undefined): string {
       @click.self="closeLightbox"
     >
       <div class="bsa-lightbox-top">
-        <span class="bsa-lightbox-cap">
-          {{ item.displayTitle }}
-          <template v-if="gallery.length > 1"> · {{ currentImageIndex + 1 }}/{{ gallery.length }}</template>
-        </span>
+        <div class="bsa-lightbox-left">
+          <span class="bsa-lightbox-cap">{{ item.displayTitle }}</span>
+          <div v-if="gallery.length > 1" class="bsa-lightbox-pager">
+            <button
+              type="button"
+              class="bsa-lightbox-step"
+              aria-label="上一张同款图"
+              @click="stepSameSlotImage(-1)"
+            >
+              <BsaIcon name="chevron-left" :size="15" />
+            </button>
+            <span class="bsa-lightbox-count">{{ currentImageIndex + 1 }}/{{ gallery.length }}</span>
+            <button
+              type="button"
+              class="bsa-lightbox-step"
+              aria-label="下一张同款图"
+              @click="stepSameSlotImage(1)"
+            >
+              <BsaIcon name="chevron-right" :size="15" />
+            </button>
+          </div>
+        </div>
         <div class="bsa-lightbox-actions">
+          <button
+            type="button"
+            class="bsa-lightbox-btn"
+            :disabled="downloading"
+            title="保存原图到本地设备"
+            @click="handleDownloadImage"
+          >
+            <BsaIcon name="download" :size="15" />
+            <span class="bsa-lb-hide-xs">{{ downloading ? '下载中…' : '下载原图' }}</span>
+          </button>
           <button
             type="button"
             class="bsa-lightbox-btn"
             @click="lightboxZoomed = !lightboxZoomed"
           >
             <BsaIcon :name="lightboxZoomed ? 'minimize' : 'maximize'" :size="15" />
-            <span>{{ lightboxZoomed ? '适应屏幕' : '放大原图' }}</span>
+            <span class="bsa-lb-hide-xs">{{ lightboxZoomed ? '适应屏幕' : '放大原图' }}</span>
           </button>
-          <button type="button" class="bsa-lightbox-close" title="关闭灯箱" @click="closeLightbox">
+          <button type="button" class="bsa-lightbox-close" title="关闭灯箱 (Esc)" @click="closeLightbox">
             <BsaIcon name="close" :size="18" />
           </button>
         </div>
       </div>
 
-      <div class="bsa-lightbox-canvas bsa-scroll" @click.self="closeLightbox">
+      <div
+        class="bsa-lightbox-canvas bsa-scroll"
+        @click.self="closeLightbox"
+        @touchstart.passive="onStageTouchStart"
+        @touchend.passive="onStageTouchEnd"
+      >
         <img
           :src="toImageSrc(currentImage.path)"
           :alt="item.displayTitle"
@@ -714,12 +1071,53 @@ function formatDateTime(ts: number | null | undefined): string {
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.56), transparent);
 }
 
+.bsa-lightbox-left {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .bsa-lightbox-cap {
   font-family: var(--bsa-font-serif);
   font-size: 13.5px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.bsa-lightbox-pager {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.bsa-lightbox-step {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.bsa-lightbox-step:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.bsa-lightbox-count {
+  font-size: 11.5px;
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 .bsa-lightbox-actions {
@@ -819,6 +1217,44 @@ function formatDateTime(ts: number | null | undefined): string {
   text-align: center;
 }
 
+.bsa-same-slot-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--bsa-page-line);
+  background: var(--bsa-chip-bg);
+}
+
+.bsa-same-step-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--bsa-page-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.bsa-same-step-btn:hover {
+  background: var(--bsa-accent-soft);
+  color: var(--bsa-accent);
+}
+
+.bsa-same-step-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--bsa-page-ink);
+  padding: 0 2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .bsa-detail-veil {
   position: absolute;
   top: 0;
@@ -878,6 +1314,42 @@ function formatDateTime(ts: number | null | undefined): string {
   color: var(--bsa-page-ink);
 }
 
+.bsa-artist-bar {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--bsa-page-line);
+  background: var(--bsa-page-bg-2);
+  min-width: 0;
+}
+
+.bsa-artist-tag {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--bsa-accent);
+  font-size: 12px;
+}
+
+.bsa-artist-label {
+  flex: 0 0 auto;
+  color: var(--bsa-page-muted);
+}
+
+.bsa-artist-name {
+  min-width: 0;
+  color: var(--bsa-page-ink);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .bsa-detail-toolbar {
   margin-top: 12px;
   display: flex;
@@ -899,7 +1371,12 @@ function formatDateTime(ts: number | null | undefined): string {
   transition: all 0.16s ease;
 }
 
-.bsa-tool-btn:hover {
+.bsa-tool-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bsa-tool-btn:hover:not(:disabled) {
   border-color: var(--bsa-accent);
 }
 
@@ -911,6 +1388,158 @@ function formatDateTime(ts: number | null | undefined): string {
 
 .bsa-tool-btn--danger {
   color: #c24653;
+}
+
+.bsa-tool-btn--studio {
+  color: var(--bsa-accent);
+  font-weight: 600;
+}
+
+/* 删除原图二次确认弹窗 */
+.bsa-confirm-mask {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 45;
+  background: rgba(8, 10, 14, 0.66);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.bsa-confirm-card {
+  width: 100%;
+  max-width: 390px;
+  padding: 18px;
+  border-radius: 14px;
+  background: var(--bsa-page-bg);
+  color: var(--bsa-page-ink);
+  border: 1px solid var(--bsa-cover-border);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.46);
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.bsa-confirm-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.bsa-confirm-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(194, 70, 83, 0.14);
+  color: #c24653;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.bsa-confirm-head h4 {
+  margin: 0;
+  font-family: var(--bsa-font-serif);
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.bsa-confirm-preview {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--bsa-page-bg-2);
+  border: 1px solid var(--bsa-page-line);
+}
+
+.bsa-confirm-thumb {
+  width: 48px;
+  height: 60px;
+  border-radius: 6px;
+  overflow: hidden;
+  flex: 0 0 auto;
+  background: var(--bsa-card-bg);
+}
+
+.bsa-confirm-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.bsa-confirm-thumb img.is-blurred {
+  filter: blur(10px);
+}
+
+.bsa-confirm-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bsa-confirm-info strong {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bsa-confirm-info small {
+  font-size: 11px;
+  color: var(--bsa-page-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bsa-confirm-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--bsa-page-muted);
+}
+
+.bsa-confirm-desc strong {
+  color: #c24653;
+}
+
+.bsa-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.bsa-confirm-btn {
+  padding: 7px 15px;
+  border-radius: 9px;
+  border: 1px solid var(--bsa-page-line);
+  background: var(--bsa-chip-bg);
+  color: var(--bsa-page-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bsa-confirm-btn--danger {
+  background: #c24653;
+  color: #fff;
+  border-color: transparent;
+}
+
+.bsa-confirm-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .bsa-strip-section {
@@ -1046,9 +1675,20 @@ function formatDateTime(ts: number | null | undefined): string {
 
 .bsa-postcard-row {
   display: grid;
-  grid-template-columns: 78px 1fr;
+  grid-template-columns: 78px minmax(0, 1fr);
   gap: 10px;
   font-size: 13px;
+  align-items: start;
+}
+
+.bsa-postcard-row--box .bsa-k {
+  padding-top: 8px;
+}
+
+.bsa-prompt-box--artist {
+  max-height: 112px;
+  min-width: 0;
+  width: 100%;
 }
 
 .bsa-k {
@@ -1059,6 +1699,18 @@ function formatDateTime(ts: number | null | undefined): string {
 .bsa-v {
   color: var(--bsa-page-ink);
   word-break: break-word;
+}
+
+.bsa-v--artist {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bsa-copy-btn--inline {
+  padding: 2px 7px;
+  font-size: 11px;
 }
 
 .bsa-v--mono {
@@ -1188,6 +1840,35 @@ function formatDateTime(ts: number | null | undefined): string {
   }
   .bsa-detail-body {
     padding: 12px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  .bsa-detail-toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .bsa-tool-btn {
+    width: 100%;
+    justify-content: center;
+    padding: 7px 8px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .bsa-lb-hide-xs {
+    display: none;
+  }
+  .bsa-lightbox-btn {
+    padding: 6px 8px;
+  }
+  .bsa-detail-footnav {
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+  }
+  .bsa-slot-nav-btn {
+    padding: 5px 9px;
+    font-size: 11.5px;
+  }
+  .bsa-same-step-label {
+    font-size: 11px;
   }
 }
 </style>

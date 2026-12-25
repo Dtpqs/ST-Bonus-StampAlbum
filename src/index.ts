@@ -3,7 +3,7 @@ import { createApp } from 'vue';
 import App from '@/App.vue';
 import { initBridgeClient } from '@/core/bridgeClient';
 import { injectStampAlbumMenuButton } from '@/st/menu';
-import { hydrateAlbumStore } from '@/store/albumStore';
+import { flushPersistAlbumData, hydrateAlbumStore } from '@/store/albumStore';
 import '@/styles/themes.css';
 
 const HOST_ID = 'bsa-app-host';
@@ -56,7 +56,14 @@ function mountApp(): void {
   const app = createApp(App);
   app.mount(container);
 
-  window.addEventListener('pagehide', () => app.unmount(), { once: true });
+  window.addEventListener(
+    'pagehide',
+    () => {
+      void flushPersistAlbumData();
+      app.unmount();
+    },
+    { once: true },
+  );
 }
 
 async function bootstrapWhenReady(attempt = 0): Promise<void> {

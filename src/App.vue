@@ -18,15 +18,24 @@ import {
   effectiveThemeFor,
   openStampAlbum,
   savePrefsToST,
+  setSortMode,
   setTheme,
+  sortDisplayItems,
   toggleLayoutMode,
 } from '@/store/albumStore';
-import type { AlbumThemeId, DisplayStampItem } from '@/types/bridge';
+import type { AlbumSortMode, AlbumThemeId, DisplayStampItem } from '@/types/bridge';
 
 const THEMES: Array<{ id: AlbumThemeId; label: string; badge: string }> = [
   { id: 'royal-post', label: '皇家邮政', badge: '烫金邮册' },
   { id: 'star-journal', label: '星砂手账', badge: '活页剪贴' },
   { id: 'obsidian-gold', label: '黑金典藏', badge: '幻彩卡册' },
+];
+
+const SORT_OPTIONS: Array<{ id: AlbumSortMode; label: string; desc: string }> = [
+  { id: 'asc', label: '正序', desc: '按词库原顺序' },
+  { id: 'desc', label: '倒序', desc: '按词库逆序' },
+  { id: 'newest', label: '最新', desc: '最近入册优先' },
+  { id: 'oldest', label: '最早', desc: '最早入册优先' },
 ];
 
 const statusFilter = ref<'all' | 'unlocked' | 'locked'>('all');
@@ -38,6 +47,7 @@ const searchQuery = ref('');
 const currentPage = ref(1);
 const detailPresetId = ref<string | null>(null);
 const themePickerOpen = ref(false);
+const sortMenuOpen = ref(false);
 const isMobile = ref(typeof window !== 'undefined' ? window.innerWidth <= 720 : false);
 
 // 历史扫描状态
@@ -54,13 +64,20 @@ function onResize(): void {
 }
 
 function onKeydown(e: KeyboardEvent): void {
-  if (!albumState.modalOpen) return;
+  if (!albumState.modalOpen || e.defaultPrevented) return;
   if (e.key === 'Escape') {
-    if (detailPresetId.value) detailPresetId.value = null;
+    // 详情弹窗打开时，Esc 交由 StampDetailModal 统一分层关闭（确认弹窗 → 放大灯箱 → 详情页）
+    if (detailPresetId.value) return;
+    else if (sortMenuOpen.value) sortMenuOpen.value = false;
     else if (themePickerOpen.value) themePickerOpen.value = false;
     else if (immersive.value) immersive.value = false;
     else closeStampAlbum();
   }
+}
+
+function closePopovers(): void {
+  sortMenuOpen.value = false;
+  themePickerOpen.value = false;
 }
 
 onMounted(() => {
@@ -120,14 +137,24 @@ const categoryTabs = computed<Array<{ id: string; label: string; count: number }
   return ordered;
 });
 
-/** 过滤后的最终邮票列表 */
+const sortMode = computed<AlbumSortMode>(() => albumState.prefs.sortMode);
+const currentSortLabel = computed(
+  () => SORT_OPTIONS.find(o => o.id === sortMode.value)?.label ?? '正序',
+);
+
+function chooseSortMode(mode: AlbumSortMode): void {
+  setSortMode(mode);
+  sortMenuOpen.value = false;
+}
+
+/** 过滤并排序后的最终邮票列表（筛选与排序相互独立，支持全部组合） */
 const filteredItems = computed<DisplayStampItem[]>(() => {
   const q = searchQuery.value.trim().toLowerCase();
   const cat = categoryFilter.value;
   const st = statusFilter.value;
   const maskOn = albumState.prefs.privacyMask;
 
-  return currentViewItems.value.filter(item => {
+  const filtered = currentViewItems.value.filter(item => {
     if (cat !== 'all' && item.categoryId !== cat) return false;
     if (st === 'unlocked' && !item.unlocked) return false;
     if (st === 'locked' && item.unlocked) return false;
@@ -136,7 +163,8 @@ const filteredItems = computed<DisplayStampItem[]>(() => {
         item.displayTitle,
         item.currentLibraryTitle ?? '',
         item.categoryLabel,
-        ...item.triggeredCharacters.map(c => c.name),
+        ...(albumState.activeCharacter ? [albumState.activeCharacter] : item.triggeredCharacters.map(c => c.name)),
+        ...item.visibleImages.map(img => img.artistName ?? ''),
         ...(maskOn && item.isNsfw ? [] : [item.libraryPrompt]),
       ]
         .join(' ')
@@ -145,6 +173,8 @@ const filteredItems = computed<DisplayStampItem[]>(() => {
     }
     return true;
   });
+
+  return sortDisplayItems(filtered, sortMode.value);
 });
 
 const layoutMode = computed(() => albumState.prefs.layoutMode);
@@ -155,7 +185,7 @@ const pageSize = computed(() => {
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredItems.value.length / pageSize.value)));
 
 watch(
-  [statusFilter, categoryFilter, searchQuery, () => albumState.activeCharacter, pageSize, layoutMode],
+  [statusFilter, categoryFilter, searchQuery, sortMode, () => albumState.activeCharacter, pageSize, layoutMode],
   () => {
     currentPage.value = 1;
   },
@@ -390,6 +420,7 @@ function openFromToast(): void {
           role="dialog"
           aria-modal="true"
           aria-label="特典集邮册"
+          @click="closePopovers"
         >
           <!-- 纯净集邮页沉浸模式下的悬浮退出按钮 -->
           <button
@@ -461,12 +492,15 @@ function openFromToast(): void {
                 </button>
 
                 <!-- 三套视觉风格切换 -->
-                <div class="bsa-theme-popover-wrap">
+                <div class="bsa-theme-popover-wrap" @click.stop>
                   <button
                     type="button"
                     class="bsa-icon-pill"
                     title="切换集邮册装帧风格"
-                    @click="themePickerOpen = !themePickerOpen"
+                    @click="
+                      sortMenuOpen = false;
+                      themePickerOpen = !themePickerOpen;
+                    "
                   >
                     <BsaIcon name="palette" :size="14" />
                     <span class="bsa-hide-sm">装帧风格</span>
@@ -620,7 +654,7 @@ function openFromToast(): void {
                           v-model="searchQuery"
                           type="search"
                           class="bsa-search-input"
-                          placeholder="搜索盲盒名、分类或角色…"
+                          placeholder="搜索盲盒名、分类、角色或画师串…"
                         />
                       </div>
 
@@ -679,7 +713,7 @@ function openFromToast(): void {
                     </div>
                   </div>
 
-                  <!-- 行 3：全部 / 已解锁 / 未解锁 + 紧挨右侧的布局切换按钮（9宫格 ⇄ 24图库） -->
+                  <!-- 行 3：全部 / 已解锁 / 未解锁 + 紧挨右侧的排序下拉 + 布局切换与全屏 -->
                   <div class="bsa-controls-bottom">
                     <div class="bsa-status-group">
                       <template v-if="!albumState.activeCharacter || albumState.prefs.showLockedInCharacterView">
@@ -719,6 +753,50 @@ function openFromToast(): void {
                       >
                         {{ albumState.prefs.showLockedInCharacterView ? '已含空槽' : '仅看已解锁' }}
                       </button>
+
+                      <!-- 排序下拉按钮（位于未解锁右侧，承接“最近入册”并支持正序/倒序/最新/最早） -->
+                      <div class="bsa-sort-popover-wrap" @click.stop>
+                        <button
+                          type="button"
+                          class="bsa-sort-trigger"
+                          :class="{ 'is-active': sortMode !== 'asc' || sortMenuOpen }"
+                          :aria-expanded="sortMenuOpen"
+                          aria-haspopup="listbox"
+                          title="切换特典排序方式（正序 / 倒序 / 最新 / 最早）"
+                          @click="
+                            themePickerOpen = false;
+                            sortMenuOpen = !sortMenuOpen;
+                          "
+                        >
+                          <BsaIcon name="sort" :size="12" />
+                          <span>{{ currentSortLabel }}</span>
+                          <BsaIcon
+                            name="chevron-down"
+                            :size="11"
+                            class="bsa-sort-arrow"
+                            :class="{ 'is-rotated': sortMenuOpen }"
+                          />
+                        </button>
+
+                        <div v-if="sortMenuOpen" class="bsa-sort-menu" role="listbox" aria-label="排序方式">
+                          <button
+                            v-for="opt in SORT_OPTIONS"
+                            :key="opt.id"
+                            type="button"
+                            role="option"
+                            :aria-selected="sortMode === opt.id"
+                            class="bsa-sort-opt"
+                            :class="{ 'is-active': sortMode === opt.id }"
+                            @click="chooseSortMode(opt.id)"
+                          >
+                            <span class="bsa-sort-opt-text">
+                              <strong>{{ opt.label }}</strong>
+                              <small>{{ opt.desc }}</small>
+                            </span>
+                            <BsaIcon v-if="sortMode === opt.id" name="check" :size="13" />
+                          </button>
+                        </div>
+                      </div>
                     </div>
 
                     <div class="bsa-right-tools">
@@ -856,6 +934,7 @@ function openFromToast(): void {
           @close="detailPresetId = null"
           @select-character="selectCharacter"
           @drawn="closeStampAlbum"
+          @sent-to-studio="closeStampAlbum"
           @prev-slot="stepDetailSlot(-1)"
           @next-slot="stepDetailSlot(1)"
         />
@@ -1338,7 +1417,10 @@ function openFromToast(): void {
 /* 书页主体 + 星砂手账活页环 */
 .bsa-book-body {
   flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
+  max-width: 100%;
+  overflow: hidden;
   display: flex;
   padding: 10px;
   gap: 0;
@@ -1411,6 +1493,8 @@ function openFromToast(): void {
 
 /* 筛选与视角控制条 */
 .bsa-controls {
+  position: relative;
+  z-index: 6;
   flex: 0 0 auto;
   padding: 11px 18px 9px;
   border-bottom: 1px dashed var(--bsa-page-line);
@@ -1586,6 +1670,7 @@ function openFromToast(): void {
   gap: 6px;
   max-height: 64px;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 1px 2px 3px 0;
   transition: max-height 0.22s ease;
 }
@@ -1601,6 +1686,7 @@ function openFromToast(): void {
 
 .bsa-cat-tab {
   flex: 0 0 auto;
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1613,6 +1699,12 @@ function openFromToast(): void {
   line-height: 1.35;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+}
+
+.bsa-cat-tab > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bsa-cat-tab small {
@@ -1638,13 +1730,16 @@ function openFromToast(): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
 }
 
 .bsa-status-group {
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -1664,6 +1759,106 @@ function openFromToast(): void {
   background: var(--bsa-accent-soft);
   color: var(--bsa-accent);
   font-weight: 600;
+}
+
+.bsa-sort-popover-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.bsa-sort-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--bsa-page-line);
+  background: var(--bsa-chip-bg);
+  color: var(--bsa-page-ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.bsa-sort-trigger:hover,
+.bsa-sort-trigger.is-active {
+  border-color: var(--bsa-accent);
+  background: var(--bsa-accent-soft);
+  color: var(--bsa-accent);
+}
+
+.bsa-sort-arrow {
+  transition: transform 0.18s ease;
+}
+
+.bsa-sort-arrow.is-rotated {
+  transform: rotate(180deg);
+}
+
+.bsa-sort-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 162px;
+  padding: 5px;
+  border-radius: 11px;
+  background: var(--bsa-card-bg);
+  color: var(--bsa-page-ink);
+  border: 1px solid var(--bsa-cover-border);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.28);
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bsa-sort-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 9px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--bsa-page-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.bsa-sort-opt:hover {
+  background: var(--bsa-page-bg-2);
+}
+
+.bsa-sort-opt.is-active {
+  background: var(--bsa-accent-soft);
+  color: var(--bsa-accent);
+}
+
+.bsa-sort-opt-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.bsa-sort-opt-text strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.bsa-sort-opt-text small {
+  font-size: 10.5px;
+  color: var(--bsa-page-muted);
+}
+
+.bsa-sort-opt.is-active .bsa-sort-opt-text small {
+  color: inherit;
+  opacity: 0.82;
 }
 
 .bsa-right-tools {
@@ -2060,6 +2255,27 @@ function openFromToast(): void {
   }
   .bsa-cat-tab {
     padding: 3px 8px;
+    font-size: 11.5px;
+  }
+  .bsa-controls-bottom {
+    gap: 6px;
+  }
+  .bsa-mini-tab {
+    padding: 4px 7px;
+    font-size: 11.5px;
+  }
+  .bsa-sort-trigger {
+    padding: 4px 7px;
+    font-size: 11.5px;
+    gap: 3px;
+  }
+  .bsa-sort-menu {
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 152px;
+  }
+  .bsa-layout-btn {
+    padding: 4px 8px;
     font-size: 11.5px;
   }
   .bsa-page-stage {

@@ -425,3 +425,113 @@ export function sidecarPathForImage(imagePath: string): string {
   const base = file.replace(/\.[^./]*$/, '');
   return `/user/files/${base}.json`;
 }
+
+export type ImageProbeStatus = 'exists' | 'missing' | 'unknown';
+
+/**
+ * 通过轻量 HEAD 请求核验图片文件是否真的从磁盘删除：
+ * - 仅当服务端明确返回 404 / 410 时才返回 'missing'；
+ * - 断网、超时、5xx、401/403/405/429 等一切不确定状态均返回 'unknown'，严禁误删记录。
+ */
+export async function probeImageExists(
+  imagePath: string,
+  timeoutMs = 4500,
+  signal?: AbortSignal,
+): Promise<ImageProbeStatus> {
+  const src = toImageSrc(imagePath);
+  if (!src) return 'unknown';
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(src, {
+      method: 'HEAD',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (res.status === 404 || res.status === 410) return 'missing';
+    if (res.ok || res.status === 304) return 'exists';
+    return 'unknown';
+  } catch {
+    return 'unknown';
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+/** 直接删除 ST user/images/ 下的原图文件（未连新版冬雪版时的兜底删除）。404 视为已删除。 */
+export async function deleteServerUserImage(rawPath: string): Promise<boolean> {
+  const norm = normalizeImagePath(rawPath);
+  if (!norm || !/^user\/images\//i.test(norm)) return false;
+  const ctx = getSTContext();
+  if (!ctx?.getRequestHeaders) throw new Error('SillyTavern 上下文不可用');
+  const res = await fetch('/api/images/delete', {
+    method: 'POST',
+    headers: ctx.getRequestHeaders(),
+    body: JSON.stringify({ path: norm }),
+  });
+  if (res.ok || res.status === 404) return true;
+  const text = await res.text().catch(() => '');
+  throw new Error(`图片删除失败 (${res.status})${text ? `：${text.slice(0, 160)}` : ''}`);
+}
+
+/** 顺手清理图片配套侧写 JSON（/user/files/bbi_xxx.json），404 或失败不阻断主流程。 */
+export async function deleteServerSidecarForImage(rawPath: string): Promise<void> {
+  const sidecar = sidecarPathForImage(normalizeImagePath(rawPath));
+  if (!sidecar) return;
+  const ctx = getSTContext();
+  if (!ctx?.getRequestHeaders) return;
+  try {
+    await fetch('/api/files/delete', {
+      method: 'POST',
+      headers: ctx.getRequestHeaders(),
+      body: JSON.stringify({ path: sidecar.replace(/^\/+/, '') }),
+    });
+  } catch {
+    /* 侧写删除失败留作孤儿，不阻断删图 */
+  }
+}
+
+/** 触发浏览器下载原图文件（优先同源 fetch 转 blob，兼容手机与桌面端真实原名保存）。 */
+export async function downloadImageToDevice(rawPath: string, suggestedTitle?: string): Promise<boolean> {
+  const norm = normalizeImagePath(rawPath);
+  const src = toImageSrc(norm);
+  if (!src) return false;
+  const origFile = norm.split('/').pop() || 'stamp.png';
+  const extMatch = origFile.match(/\.[a-z0-9]+$/i);
+  const ext = extMatch ? extMatch[0].toLowerCase() : '.png';
+  const safeBase = (suggestedTitle || '').replace(/[\\/:*?"<>|]/g, '_').trim();
+  const filename = safeBase ? `${safeBase}${ext}` : origFile;
+
+  try {
+    const res = await fetch(src);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    try {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return true;
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 1800);
+    }
+  } catch {
+    try {
+      const a = document.createElement('a');
+      a.href = src;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}

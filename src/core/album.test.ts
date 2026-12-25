@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   buildArtbookHtmlDocument,
@@ -7,19 +7,32 @@ import {
 } from '@/core/artbookExport';
 import { isImageRecordNsfw, isPresetNsfw, textLooksNsfw } from '@/core/nsfw';
 import { resolvePosterHeadings } from '@/core/posterExport';
-import { parseBonusMetaFromTag } from '@/core/scanner';
+import {
+  extractArtistNameFromMeta,
+  parseBonusMetaFromTag,
+  reconcileDeletedImagesSilently,
+  resetScannerStateForTest,
+  verifyAndPruneMissingImage,
+} from '@/core/scanner';
 import { parseSTDateValue, resolveLiveChatCharacter } from '@/st/stApi';
 import {
   albumState,
   buildAlbumStats,
   buildDisplayItems,
   collectBonusEntry,
+  exportAlbumBackupJson,
+  importAlbumBackupJson,
+  isImagePathRemoved,
   mergeAlbumData,
+  patchImageArtistName,
   removeStampImage,
+  removeStampImagesByPaths,
   resetAlbumStoreForTest,
   setCharacterCover,
   setGlobalCover,
   setImageManualNsfw,
+  setSortMode,
+  sortDisplayItems,
   toggleLayoutMode,
 } from '@/store/albumStore';
 import type { PublicBonusLibrarySnapshot } from '@/types/bridge';
@@ -80,7 +93,9 @@ function mockLibrary(): PublicBonusLibrarySnapshot {
 
 beforeEach(() => {
   resetAlbumStoreForTest();
+  resetScannerStateForTest();
   albumState.library = mockLibrary();
+  vi.restoreAllMocks();
 });
 
 describe('NSFW auto detection engine', () => {
@@ -414,5 +429,308 @@ describe('albumStore core behaviors', () => {
     expect(parseSTDateValue(1754985600)).toBe(1754985600000);
     expect(parseSTDateValue('2026-12-05')).toBeGreaterThan(946684800000);
     expect(parseSTDateValue(0)).toBeNull();
+  });
+
+  it('prevents deleted/removed paths from resurrecting across mergeAlbumData and re-collection', () => {
+    const p1 = 'user/images/柏宝绘_角色A/bbi_a-1.png';
+    const p2 = 'user/images/柏宝绘_角色A/bbi_a-2.png';
+    collectBonusEntry(
+      {
+        path: p1,
+        character: '角色A',
+        bonus: { presetId: 'winter_song', title: '冬日恋歌', category: 'editorial' },
+        prompt: 'a1',
+        seed: 1,
+        floor: 1,
+        chatId: 'c1',
+        unlockedAt: 1000,
+      },
+      { persist: false },
+    );
+    collectBonusEntry(
+      {
+        path: p2,
+        character: '角色A',
+        bonus: { presetId: 'winter_song', title: '冬日恋歌', category: 'editorial' },
+        prompt: 'a2',
+        seed: 2,
+        floor: 2,
+        chatId: 'c1',
+        unlockedAt: 2000,
+      },
+      { persist: false },
+    );
+
+    // 模拟设备 B 缓存了删除前的旧快照
+    const staleDeviceSnapshot = JSON.parse(JSON.stringify(albumState.data));
+
+    // 设备 A 移出 p1
+    expect(removeStampImage('winter_song', p1, { persist: false })).toBe(true);
+    expect(isImagePathRemoved(p1, 1000)).toBe(true);
+    expect(albumState.data.slots.winter_song.images).toHaveLength(1);
+
+    // 1) 无论哪一侧做 primary，合并旧快照绝不能把 p1 复活
+    const merged1 = mergeAlbumData(albumState.data, staleDeviceSnapshot);
+    const merged2 = mergeAlbumData(staleDeviceSnapshot, albumState.data);
+    expect(merged1.slots.winter_song.images.map(i => i.path)).toEqual([p2]);
+    expect(merged2.slots.winter_song.images.map(i => i.path)).toEqual([p2]);
+
+    // 2) 聊天破指针或历史扫描再次试图收录 p1 时被墓碑拦截
+    const reAdded = collectBonusEntry(
+      {
+        path: p1,
+        character: '角色A',
+        bonus: { presetId: 'winter_song', title: '冬日恋歌', category: 'editorial' },
+        prompt: 'a1',
+        seed: 1,
+        floor: 1,
+        chatId: 'c1',
+        unlockedAt: 1000,
+      },
+      { persist: false },
+    );
+    expect(reAdded.added).toBe(false);
+    expect(albumState.data.slots.winter_song.images.map(i => i.path)).toEqual([p2]);
+
+    // 3) 批量按路径同步删除：默认只为实际存在于集邮册里的特典图写墓碑，不因外部普通图删除污染墓碑
+    const pUnseen = 'user/images/柏宝绘_角色A/bbi_a-unseen.png';
+    const pruned = removeStampImagesByPaths([`/${p2}`, pUnseen], { persist: false });
+    expect(pruned).toBe(1);
+    expect(albumState.data.slots.winter_song).toBeUndefined();
+    expect(isImagePathRemoved(p2, 2000)).toBe(true);
+    expect(isImagePathRemoved(pUnseen, 1000)).toBe(false);
+
+    // 显式开启 recordUnknownTombstones 时可为已确认失效的未入册特典写墓碑
+    removeStampImagesByPaths([pUnseen], { persist: false, recordUnknownTombstones: true });
+    expect(isImagePathRemoved(pUnseen, 1000)).toBe(true);
+  });
+
+  it('reconciles 404 deleted images safely while guarding against network errors and mass-loss migration', async () => {
+    const g = globalThis as { SillyTavern?: { getContext: () => unknown } };
+    g.SillyTavern = {
+      getContext: () => ({ getRequestHeaders: () => ({ 'Content-Type': 'application/json' }) }),
+    };
+
+    try {
+      const pAlive = 'user/images/柏宝绘_雪鸮/bbi_s-alive.png';
+      const pDeleted = 'user/images/柏宝绘_雪鸮/bbi_s-deleted.png';
+      const pServerErr = 'user/images/柏宝绘_雪鸮/bbi_s-500.png';
+
+      for (const [idx, path] of [pAlive, pDeleted, pServerErr].entries()) {
+        collectBonusEntry(
+          {
+            path,
+            character: '雪鸮',
+            bonus: { presetId: 'winter_song', title: '冬日恋歌', category: 'editorial' },
+            prompt: 'snow',
+            seed: idx,
+            floor: idx,
+            chatId: 'c1',
+            unlockedAt: 1000 + idx * 100,
+          },
+          { persist: false },
+        );
+      }
+
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/images/folders') {
+          return new Response(JSON.stringify(['柏宝绘_雪鸮']), { status: 200 });
+        }
+        if (url === '/api/images/list') {
+          // 服务端目录里只剩 pAlive
+          return new Response(JSON.stringify(['bbi_s-alive.png']), { status: 200 });
+        }
+        if (init?.method === 'HEAD') {
+          if (url.includes('bbi_s-deleted.png')) return new Response(null, { status: 404 });
+          if (url.includes('bbi_s-500.png')) return new Response(null, { status: 500 });
+          return new Response(null, { status: 200 });
+        }
+        if (url === '/api/files/upload') {
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        return new Response(null, { status: 404 });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const res = await reconcileDeletedImagesSilently({ force: true });
+      expect(res.skippedMassLoss).toBe(false);
+      expect(res.removedCount).toBe(1);
+      // 404 的被删掉且落墓碑；500 抖动的绝不误删；存活的完好保留
+      expect(albumState.data.slots.winter_song.images.map(i => i.path)).toEqual([pAlive, pServerErr]);
+      expect(isImagePathRemoved(pDeleted, 1100)).toBe(true);
+
+      // 测试搬家空盘保护闸：服务端没有任何 柏宝绘_* 目录时绝不删任何记录
+      fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/images/folders') return new Response(JSON.stringify([]), { status: 200 });
+        return new Response(null, { status: 404 });
+      });
+      const guardRes = await reconcileDeletedImagesSilently({ force: true });
+      expect(guardRes.skippedMassLoss).toBe(true);
+      expect(guardRes.removedCount).toBe(0);
+      expect(albumState.data.slots.winter_song.images).toHaveLength(2);
+      // 空盘保护激活时，单图 404 自愈也不会误删
+      expect(await verifyAndPruneMissingImage(pAlive)).toBe('protected');
+    } finally {
+      delete g.SillyTavern;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('sorts display items by asc / desc / newest / oldest independently of status filters', () => {
+    // mockLibrary 有 3 款：winter_song(0), unmarked_spicy(1), glass_cafe(2)
+    // 解锁 glass_cafe(较早 1000) 和 winter_song(较晚 5000)，unmarked_spicy 保持未解锁
+    collectBonusEntry(
+      {
+        path: 'user/images/柏宝绘_A/bbi_g-1.png',
+        character: 'A',
+        bonus: { presetId: 'glass_cafe', title: '午后玻璃花房', category: 'editorial' },
+        prompt: 'cafe',
+        seed: 1,
+        floor: 1,
+        chatId: 'c1',
+        unlockedAt: 1000,
+      },
+      { persist: false },
+    );
+    collectBonusEntry(
+      {
+        path: 'user/images/柏宝绘_A/bbi_w-1.png',
+        character: 'A',
+        bonus: { presetId: 'winter_song', title: '冬日恋歌', category: 'editorial' },
+        prompt: 'snow',
+        seed: 2,
+        floor: 2,
+        chatId: 'c1',
+        unlockedAt: 5000,
+      },
+      { persist: false },
+    );
+
+    const all = buildDisplayItems(albumState.library, albumState.data, null, true);
+    expect(sortDisplayItems(all, 'asc').map(i => i.presetId)).toEqual([
+      'winter_song',
+      'unmarked_spicy',
+      'glass_cafe',
+    ]);
+    expect(sortDisplayItems(all, 'desc').map(i => i.presetId)).toEqual([
+      'glass_cafe',
+      'unmarked_spicy',
+      'winter_song',
+    ]);
+    // 最新：已解锁按 lastUnlockedAt 降序在前，未解锁排在最后
+    expect(sortDisplayItems(all, 'newest').map(i => i.presetId)).toEqual([
+      'winter_song',
+      'glass_cafe',
+      'unmarked_spicy',
+    ]);
+    // 最早：已解锁按 firstUnlockedAt 升序在前，未解锁排在最后
+    expect(sortDisplayItems(all, 'oldest').map(i => i.presetId)).toEqual([
+      'glass_cafe',
+      'winter_song',
+      'unmarked_spicy',
+    ]);
+
+    // 筛选「未解锁」时切最新/倒序均正常展示，不为空不报错
+    const lockedOnly = all.filter(i => !i.unlocked);
+    expect(sortDisplayItems(lockedOnly, 'newest').map(i => i.presetId)).toEqual(['unmarked_spicy']);
+    expect(sortDisplayItems(lockedOnly, 'desc').map(i => i.presetId)).toEqual(['unmarked_spicy']);
+
+    expect(setSortMode('newest')).toBe('newest');
+    expect(albumState.prefs.sortMode).toBe('newest');
+  });
+
+  it('tracks artistName metadata, patches legacy entries, and preserves covers/tombstones across backup export/import', () => {
+    expect(extractArtistNameFromMeta({ artist: { name: '冬雪厚涂串', prompt: 'artist:foo' } })).toBe('冬雪厚涂串');
+    expect(extractArtistNameFromMeta(null)).toBe('');
+
+    const p1 = 'user/images/柏宝绘_姜执道/bbi_j-1.png';
+    const p2 = 'user/images/柏宝绘_姜执道/bbi_j-2.png';
+    const pDeleted = 'user/images/柏宝绘_姜执道/bbi_j-del.png';
+
+    collectBonusEntry(
+      {
+        path: p1,
+        character: '姜执道',
+        bonus: { presetId: 'winter_song', title: '冬日恋歌·原名快照', category: 'editorial' },
+        prompt: 'snow',
+        seed: 11,
+        floor: 1,
+        chatId: 'c1',
+        unlockedAt: 1000,
+        artistName: '琥珀胶片串',
+      },
+      { persist: false },
+    );
+    collectBonusEntry(
+      {
+        path: p2,
+        character: '姜执道',
+        bonus: { presetId: 'winter_song', title: '冬日恋歌·原名快照', category: 'editorial' },
+        prompt: 'snow 2',
+        seed: 22,
+        floor: 2,
+        chatId: 'c1',
+        unlockedAt: 2000,
+      },
+      { persist: false },
+    );
+    collectBonusEntry(
+      {
+        path: pDeleted,
+        character: '姜执道',
+        bonus: { presetId: 'glass_cafe', title: '午后玻璃花房', category: 'editorial' },
+        prompt: 'cafe',
+        seed: 33,
+        floor: 3,
+        chatId: 'c1',
+        unlockedAt: 3000,
+      },
+      { persist: false },
+    );
+
+    // 懒读回填老图画师串名
+    expect(patchImageArtistName('winter_song', p2, '清透水彩串')).toBe(true);
+    expect(albumState.data.slots.winter_song.images.find(i => i.path === p2)?.artistName).toBe('清透水彩串');
+
+    // 设置精选封面 + 手动私密标记 + 删除一条留墓碑
+    expect(setGlobalCover('winter_song', p1)).toBe(true);
+    expect(setImageManualNsfw('winter_song', p1, true)).toBe(true);
+    expect(removeStampImage('glass_cafe', pDeleted, { persist: false })).toBe(true);
+
+    const backupText = exportAlbumBackupJson();
+
+    // 模拟换设备：本地空库并误扫描到 pDeleted，导入备份后必须完整还原封面/私密标记/画师串/原名且压制 pDeleted
+    resetAlbumStoreForTest();
+    albumState.library = mockLibrary();
+    collectBonusEntry(
+      {
+        path: pDeleted,
+        character: '姜执道',
+        bonus: { presetId: 'glass_cafe', title: '午后玻璃花房', category: 'editorial' },
+        prompt: 'cafe',
+        seed: 33,
+        floor: 3,
+        chatId: 'c1',
+        unlockedAt: 3000,
+      },
+      { persist: false },
+    );
+
+    const res = importAlbumBackupJson(backupText);
+    expect(res.ok).toBe(true);
+    expect(res.slotsCount).toBe(1);
+    expect(res.imagesCount).toBe(2);
+    expect(albumState.data.slots.glass_cafe).toBeUndefined();
+    expect(albumState.data.slots.winter_song.originalTitle).toBe('冬日恋歌·原名快照');
+    expect(albumState.data.slots.winter_song.globalCoverPath).toBe(p1);
+    const restoredP1 = albumState.data.slots.winter_song.images.find(i => i.path === p1)!;
+    expect(restoredP1.manualNsfw).toBe(true);
+    expect(restoredP1.artistName).toBe('琥珀胶片串');
+
+    // 非法 JSON 备份返回友好错误
+    expect(importAlbumBackupJson('not json').ok).toBe(false);
+    expect(importAlbumBackupJson('{}').ok).toBe(false);
   });
 });
